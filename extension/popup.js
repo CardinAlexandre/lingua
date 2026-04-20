@@ -30,6 +30,10 @@ async function init() {
   const hasDirectKey = !!directApiKey;
   const hasSelfHosted = deployType === "selfhosted" && !!selfHostedUrl;
   const isConfigured = apiMode === "backend" ? !!backendUrl : (hasDirectKey || hasSelfHosted);
+
+  if (!apiMode || apiMode === "backend") {
+    document.getElementById("statsBtn").classList.remove("hidden");
+  }
   if (!isConfigured) {
     apiWarning.classList.remove("hidden");
   }
@@ -126,6 +130,10 @@ document.getElementById("getSelBtn").addEventListener("click", async () => {
 
 document.getElementById("settingsBtn").addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
+});
+
+document.getElementById("statsBtn").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("stats.html") });
 });
 
 apiWarning.addEventListener("click", () => {
