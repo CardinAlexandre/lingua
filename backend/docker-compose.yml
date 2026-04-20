@@ -1,0 +1,12 @@
+services:
+  lingua-backend:
+    image: registry.example.com/lingua-backend:latest
+    platform: linux/arm64
+    restart: unless-stopped
+    ports:
+      - "9077:3000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - BACKEND_URL=${BACKEND_URL:-http://localhost:3000}
+      - PORT=3000
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
