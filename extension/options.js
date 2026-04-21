@@ -7,7 +7,6 @@ const keyStatus       = document.getElementById("keyStatus");
 const toggleVis       = document.getElementById("toggleVis");
 const modeBackend     = document.getElementById("modeBackend");
 const modeDirect      = document.getElementById("modeDirect");
-const BACKEND_URL = "https://lingua-api.example.com";
 const apiKeyField     = apiKeyInput.closest(".field");
 const infoBoxDirect   = document.getElementById("infoBoxDirect");
 const infoBoxBackend  = document.getElementById("infoBoxBackend");
@@ -79,7 +78,7 @@ chrome.storage.sync.get(["directApiKey", "directProvider", "deployType", "selfHo
     modeDirect.checked = true;
   }
 
-  await chrome.storage.sync.set({ backendUrl: BACKEND_URL });
+  await chrome.storage.sync.set({ backendUrl: "https://lingua-api.example.com" });
 
   if (data.contextMenuLangA) langAInput.value = data.contextMenuLangA;
   if (data.contextMenuLangB) langBInput.value = data.contextMenuLangB;
@@ -110,7 +109,7 @@ saveBtn.addEventListener("click", async () => {
   const mode = modeBackend.checked ? "backend" : "direct";
 
   if (mode === "backend") {
-    await chrome.storage.sync.set({ apiMode: mode, backendUrl: BACKEND_URL });
+    await chrome.storage.sync.set({ apiMode: mode, backendUrl: "https://lingua-api.example.com" });
     showStatus("✓ Configuration backend enregistrée.", "success");
   } else {
     const key = apiKeyInput.value.trim();
