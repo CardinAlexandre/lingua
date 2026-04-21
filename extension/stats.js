@@ -1,5 +1,3 @@
-const BACKEND_URL = "https://lingua-api.example.com";
-
 const MODEL_LABELS = {
   "llama-3.3-70b-versatile": "Llama 3.3 · 70B Versatile",
   "llama-3.1-8b-instant":    "Llama 3.1 · 8B Instant (fallback 429)",
@@ -10,7 +8,9 @@ async function loadStats() {
   container.innerHTML = `<div class="empty-state"><span class="spinner"></span>Chargement…</div>`;
 
   try {
-    const res = await fetch(`${BACKEND_URL}/stats`);
+    const { backendUrl } = await chrome.storage.sync.get("backendUrl");
+    const url = backendUrl || "https://lingua-api.example.com";
+    const res = await fetch(`${url}/stats`);
     if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
     const data = await res.json();
 
