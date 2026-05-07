@@ -33,13 +33,16 @@ const detectedLang = document.getElementById("detectedLang");
 
 async function init() {
   const {
-    apiMode, directApiKey, deployType, selfHostedUrl, backendUrl,
     contextMenuLangA: langA, contextMenuLangB: langB,
-    lastLangFrom, lastLangTo,
+    lastLangFrom, lastLangTo, chatHistory: savedChat,
   } = await chrome.storage.sync.get([
-    "apiMode", "directApiKey", "deployType", "selfHostedUrl", "backendUrl",
-    "contextMenuLangA", "contextMenuLangB", "lastLangFrom", "lastLangTo",
+    "contextMenuLangA", "contextMenuLangB", "lastLangFrom", "lastLangTo", "chatHistory",
   ]);
+
+  if (savedChat?.length) { chatHistory = savedChat; }
+
+  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
+  apiWarning.classList.toggle("hidden", !!groqApiKey);
 
   if (langA) contextMenuLangA = langA;
   if (langB) contextMenuLangB = langB;
@@ -47,14 +50,6 @@ async function init() {
   // Restaurer les dernières langues choisies
   if (lastLangFrom) document.getElementById("langFrom").value = lastLangFrom;
   if (lastLangTo)   document.getElementById("langTo").value   = lastLangTo;
-
-  const isBackendMode = !apiMode || apiMode === "backend";
-  const hasDirectKey  = !!directApiKey;
-  const hasSelfHosted = deployType === "selfhosted" && !!selfHostedUrl;
-  const isConfigured  = isBackendMode ? true : (hasDirectKey || hasSelfHosted);
-
-  if (isBackendMode) document.getElementById("statsBtn").classList.remove("hidden");
-  if (!isConfigured) apiWarning.classList.remove("hidden");
 
   // Pré-remplissage depuis le menu contextuel
   const params = new URLSearchParams(window.location.search);
@@ -82,9 +77,10 @@ function switchTab(name) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `panel-${name}`));
 
-  const isHistory = name === "history";
-  document.getElementById("inputArea").style.display = isHistory ? "none" : "";
-  if (isHistory) { loadHistoryPanel(); hideError(); }
+  const hiddenInput = name === "history" || name === "chat";
+  document.getElementById("inputArea").style.display = hiddenInput ? "none" : "";
+  if (name === "history") { loadHistoryPanel(); hideError(); }
+  if (name === "chat") { hideError(); renderChatMessages(); }
 
   const labels = { translate: "Traduire", correct: "Corriger", rewrite: "Reformuler" };
   runBtnLabel.textContent = labels[name] || "Traduire";
@@ -170,16 +166,6 @@ async function run() {
   const text = inputText.value.trim();
   if (!text) { showError("Veuillez saisir du texte."); return; }
 
-  const { apiMode, directApiKey, deployType, selfHostedUrl, backendUrl } =
-    await chrome.storage.sync.get(["apiMode", "directApiKey", "deployType", "selfHostedUrl", "backendUrl"]);
-
-  const isBackendMode = !apiMode || apiMode === "backend";
-  if (!isBackendMode) {
-    const hasKey = !!directApiKey;
-    const hasSelfHosted = deployType === "selfhosted" && !!selfHostedUrl;
-    if (!hasKey && !hasSelfHosted) { showError("Clé API manquante."); chrome.runtime.openOptionsPage(); return; }
-  }
-
   const prompt = buildPrompt(text);
   setLoading(true);
   hideError();
@@ -252,7 +238,7 @@ function buildPrompt(text) {
   }
 
   if (currentTab === "correct") {
-    return `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${text}`;
+    return `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${text}`;
   }
 
   if (currentTab === "rewrite") {
@@ -263,7 +249,7 @@ function buildPrompt(text) {
       formel:       "Adopte un registre formel et soutenu. ",
     };
     const guide = styleMap[currentTone] || "";
-    return `Reformule le texte suivant en améliorant le style et la fluidité sans changer le sens. ${guide}Retourne uniquement le texte reformulé.\n\nTexte :\n${text}`;
+    return `Reformule le texte suivant en améliorant le style et la fluidité sans changer le sens. ${guide}Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte reformulé.\n\nTexte :\n${text}`;
   }
 
   return text;
@@ -431,6 +417,110 @@ function showError(msg) {
 
 function hideError() {
   errorMsg.classList.remove("visible");
+}
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+
+let chatHistory = []; // [{ role: "user"|"assistant", content: string }]
+let chatStreaming = false;
+
+const chatInput   = document.getElementById("chatInput");
+const chatSendBtn = document.getElementById("chatSendBtn");
+
+chatInput.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); sendChat(); }
+});
+chatSendBtn.addEventListener("click", sendChat);
+
+document.getElementById("clearChatBtn").addEventListener("click", () => {
+  chatHistory = [];
+  chrome.storage.sync.set({ chatHistory: [] });
+  renderChatMessages();
+});
+
+function saveChatHistory() {
+  // On ne garde que les messages finalisés (role user ou assistant avec contenu)
+  const toSave = chatHistory.filter(m => m.content).slice(-40);
+  chrome.storage.sync.set({ chatHistory: toSave });
+}
+
+function renderChatMessages() {
+  const container = document.getElementById("chatMessages");
+  if (!chatHistory.length) {
+    container.innerHTML = `<div class="chat-empty">Posez n'importe quelle question à l'IA…</div>`;
+    return;
+  }
+  container.innerHTML = chatHistory.map((msg, i) => {
+    const isEmpty = msg.role === "assistant" && !msg.content;
+    const bubbleClass = isEmpty ? "chat-bubble chat-bubble-loading" : "chat-bubble";
+    const inner = isEmpty
+      ? `<span class="spinner"></span><span>Génération en cours…</span>`
+      : escapeHtml(msg.content);
+    const copyBtn = (!isEmpty && msg.role === "assistant")
+      ? `<button class="chat-copy-btn" data-index="${i}" title="Copier">📋</button>`
+      : "";
+    return `<div class="chat-msg chat-msg-${msg.role}"><div class="${bubbleClass}">${inner}${copyBtn}</div></div>`;
+  }).join("");
+
+  container.querySelectorAll(".chat-copy-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const entry = chatHistory[+btn.dataset.index];
+      if (!entry) return;
+      await navigator.clipboard.writeText(entry.content);
+      btn.textContent = "✓";
+      setTimeout(() => { btn.textContent = "📋"; }, 1500);
+    });
+  });
+
+  container.scrollTop = container.scrollHeight;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text || chatStreaming) return;
+
+  chatInput.value = "";
+  chatStreaming = true;
+  chatSendBtn.disabled = true;
+
+  chatHistory.push({ role: "user", content: text });
+  const messagesForAPI = [
+    { role: "system", content: "Tu es un assistant IA intégré à l'extension Lingua. Réponds de manière concise et claire." },
+    ...chatHistory,
+  ];
+  chatHistory.push({ role: "assistant", content: "" });
+  renderChatMessages();
+
+  const port = chrome.runtime.connect({ name: "lingua-stream" });
+  let accumulated = "";
+
+  port.onMessage.addListener(({ chunk, done, error }) => {
+    if (error) {
+      chatHistory[chatHistory.length - 1].content = "⚠ " + error;
+      renderChatMessages();
+      chatStreaming = false;
+      chatSendBtn.disabled = false;
+      return;
+    }
+    if (chunk) {
+      accumulated += chunk;
+      chatHistory[chatHistory.length - 1].content = accumulated;
+      renderChatMessages();
+    }
+    if (done) {
+      chatHistory[chatHistory.length - 1].content = accumulated.trim() || "(pas de réponse)";
+      renderChatMessages();
+      saveChatHistory();
+      chatStreaming = false;
+      chatSendBtn.disabled = false;
+    }
+  });
+
+  port.postMessage({ messages: messagesForAPI, noCache: true });
 }
 
 // ── Copy result ───────────────────────────────────────────────────────────────

@@ -93,10 +93,6 @@
       color: var(--text);
     }
 
-    .input-wrap {
-      position: relative;
-    }
-
     select {
       width: 100%;
       background: var(--surface2);
@@ -116,6 +112,7 @@
     }
 
     select:focus { border-color: var(--accent); }
+    input[type="password"]:focus, input[type="text"]:focus { border-color: var(--accent) !important; }
 
     .lang-pair {
       display: flex;
@@ -130,56 +127,6 @@
       font-size: 18px;
       flex-shrink: 0;
     }
-
-    input[type="password"],
-    input[type="text"] {
-      width: 100%;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: var(--text);
-      font-family: 'DM Sans', sans-serif;
-      font-size: 13.5px;
-      padding: 11px 44px 11px 14px;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-
-    input:focus { border-color: var(--accent); }
-    input::placeholder { color: var(--text-sub); }
-
-    .toggle-visibility {
-      position: absolute;
-      right: 12px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: 16px;
-      padding: 0;
-      line-height: 1;
-      transition: color 0.15s;
-    }
-
-    .toggle-visibility:hover { color: var(--accent); }
-
-    .hint {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 8px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .hint a {
-      color: var(--accent);
-      text-decoration: none;
-    }
-
-    .hint a:hover { text-decoration: underline; }
 
     .divider {
       height: 1px;
@@ -216,28 +163,6 @@
     .status.success { color: var(--green); }
     .status.error   { color: var(--red); }
 
-    .key-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 20px;
-      font-size: 12px;
-      margin-left: 8px;
-    }
-
-    .key-status.saved {
-      background: rgba(93,191,138,0.12);
-      border: 1px solid rgba(93,191,138,0.3);
-      color: var(--green);
-    }
-
-    .key-status.missing {
-      background: rgba(200,169,110,0.1);
-      border: 1px solid rgba(200,169,110,0.25);
-      color: var(--accent);
-    }
-
     .info-box {
       background: var(--surface2);
       border: 1px solid var(--border);
@@ -246,56 +171,10 @@
       font-size: 12.5px;
       color: var(--text-muted);
       line-height: 1.65;
+      margin-bottom: 20px;
     }
 
     .info-box strong { color: var(--text); }
-
-    .mode-selector {
-      display: flex;
-      gap: 12px;
-    }
-
-    .mode-option {
-      flex: 1;
-      cursor: pointer;
-    }
-
-    .mode-option input { display: none; }
-
-    .mode-card {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 14px;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      transition: all 0.15s;
-    }
-
-    .mode-option input:checked + .mode-card {
-      border-color: var(--accent);
-      background: var(--accent-dim);
-    }
-
-    .mode-card:hover { border-color: var(--text-muted); }
-    .mode-option input:checked + .mode-card:hover { border-color: var(--accent); }
-
-    .mode-icon { font-size: 20px; }
-
-    .mode-card strong {
-      display: block;
-      font-size: 13px;
-      color: var(--text);
-      margin-bottom: 2px;
-    }
-
-    .mode-desc {
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-
-    .field.hidden { display: none; }
   </style>
 </head>
 <body>
@@ -304,117 +183,38 @@
     <span class="logo-text">Lingua</span>
     <span class="logo-tag">Paramètres</span>
   </div>
-  <p class="subtitle">Configurez votre connexion pour utiliser Lingua.</p>
+  <p class="subtitle">Configurez vos préférences pour Lingua.</p>
 
-  <p class="section-title">Authentification</p>
+  <p class="section-title">Clé API Groq</p>
 
-  <div class="field">
-    <label>Type de déploiement</label>
-    <div class="mode-selector">
-      <label class="mode-option">
-        <input type="radio" name="deployType" value="public" id="deployPublic" checked />
-        <div class="mode-card">
-          <span class="mode-icon">☁️</span>
-          <div>
-            <strong>Solution publique</strong>
-            <span class="mode-desc">Utilisez une API cloud (Groq, Gemini, OpenAI…)</span>
-          </div>
-        </div>
-      </label>
-      <label class="mode-option">
-        <input type="radio" name="deployType" value="selfhosted" id="deploySelfHosted" />
-        <div class="mode-card">
-          <span class="mode-icon">🏠</span>
-          <div>
-            <strong>Auto-hébergé</strong>
-            <span class="mode-desc">Ollama, LM Studio ou tout endpoint compatible OpenAI</span>
-          </div>
-        </div>
-      </label>
-    </div>
-  </div>
-
-  <div class="field" id="selfHostedUrlField" style="display:none;">
-    <label>URL du modèle</label>
-    <div class="input-wrap">
-      <input type="text" id="selfHostedUrl" placeholder="http://localhost:11434/v1" autocomplete="off" spellcheck="false" />
-    </div>
-    <p class="hint">💡 Doit exposer une API compatible OpenAI (<code>/chat/completions</code>)</p>
-  </div>
-
-  <div id="publicProviderSection">
-    <div class="field">
-      <label>Fournisseur d'IA</label>
-      <select id="providerSelect">
-        <option value="groq">Groq (gratuit)</option>
-        <option value="gemini">Google Gemini</option>
-        <option value="mistral">Mistral AI</option>
-        <option value="openai">OpenAI — ChatGPT</option>
-      </select>
-      <p class="hint" id="providerHint"></p>
-    </div>
+  <div class="info-box">
+    Lingua utilise l'API <strong>Groq</strong> pour toutes ses fonctionnalités IA.<br/>
+    Créez un compte gratuitement et générez une clé sur
+    <a href="https://console.groq.com/home" target="_blank" style="color:var(--accent);text-decoration:none;">console.groq.com</a>.
   </div>
 
   <div class="field">
-    <label>
-      Clé API <span style="color:var(--text-muted);font-weight:400;font-size:12px;" id="keyOptionalLabel"></span>
-      <span class="key-status missing" id="keyStatus">● Non configurée</span>
-    </label>
-    <div class="input-wrap">
-      <input type="password" id="apiKeyInput" placeholder="" autocomplete="off" spellcheck="false" />
-      <button class="toggle-visibility" id="toggleVis" title="Afficher/masquer">👁</button>
+    <label for="apiKeyInput">Votre clé API</label>
+    <div style="position:relative;">
+      <input type="password" id="apiKeyInput" placeholder="gsk_••••••••••••••••••••••••••••••••"
+        style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);
+               color:var(--text);font-family:'DM Sans',sans-serif;font-size:13.5px;padding:11px 42px 11px 14px;
+               outline:none;transition:border-color 0.15s;" />
+      <button id="toggleKey" type="button"
+        style="position:absolute;right:12px;top:50%;transform:translateY(-50%);
+               background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:15px;padding:0;"
+        title="Afficher / masquer">👁</button>
     </div>
-  </div>
-
-  <div class="divider"></div>
-
-  <p class="section-title">Mode de connexion</p>
-
-  <div class="field">
-    <div class="mode-selector">
-      <label class="mode-option">
-        <input type="radio" name="apiMode" value="backend" id="modeBackend" />
-        <div class="mode-card">
-          <span class="mode-icon">🛡️</span>
-          <div>
-            <strong>Backend sécurisé</strong>
-            <span class="mode-desc">Utilisez notre clé API Groq (gratuit)</span>
-          </div>
-        </div>
-      </label>
-      <label class="mode-option">
-        <input type="radio" name="apiMode" value="direct" id="modeDirect" />
-        <div class="mode-card">
-          <span class="mode-icon">⚡</span>
-          <div>
-            <strong>Appel direct</strong>
-            <span class="mode-desc">Requêtes directes à l'API du fournisseur de votre choix</span>
-          </div>
-        </div>
-      </label>
-    </div>
-  </div>
-
-
-  <div class="divider"></div>
-
-  <div class="info-box" id="infoBoxDirect">
-    <strong>🔒 Stockage local</strong><br/>
-    Votre clé API est stockée uniquement dans votre navigateur via <code>chrome.storage.sync</code>.
-    Elle n'est jamais envoyée ailleurs qu'au fournisseur d'IA que vous avez sélectionné lors de vos requêtes.
-  </div>
-
-  <div class="info-box" id="infoBoxBackend" style="display:none;">
-    <strong>🛡️ Mode sécurisé</strong><br/>
-    La clé API est stockée sur notre serveur. L'extension n'y a pas accès,
-    elle envoie uniquement vos prompts au backend qui se charge de communiquer avec le fournisseur d'IA.
+    <p style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">
+      La clé est stockée localement dans votre navigateur, jamais envoyée ailleurs.
+    </p>
   </div>
 
   <div class="divider"></div>
 
   <p class="section-title">Menu contextuel — Traduction rapide</p>
 
-  <div class="info-box" style="margin-bottom:20px;">
+  <div class="info-box">
     Quand vous faites un <strong>clic droit → Traduire</strong>, Lingua détecte automatiquement la langue du texte sélectionné et le traduit dans l'autre langue de la paire ci-dessous.<br/><br/>
     <strong>Exemple :</strong> si la paire est Français / Anglais, un texte en français sera traduit en anglais, et inversement.
   </div>
@@ -451,6 +251,8 @@
       </div>
     </div>
   </div>
+
+  <div class="divider"></div>
 
   <div style="margin-top: 24px;">
     <button class="save-btn" id="saveBtn">Enregistrer</button>

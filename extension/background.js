@@ -1,6 +1,7 @@
 // background.js — Service Worker
 
-const BACKEND_URL = "https://lingua-api.example.com";
+const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
 
 // Cache en mémoire — vit tant que le service worker est actif
 const responseCache = new Map();
@@ -36,15 +37,18 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "lingua-stream") return;
 
-  port.onMessage.addListener(async ({ prompt }) => {
-    const cached = responseCache.get(prompt);
-    if (cached) {
-      try { port.postMessage({ chunk: cached }); port.postMessage({ done: true }); } catch {}
-      return;
+  port.onMessage.addListener(async ({ prompt, messages, noCache }) => {
+    const cacheKey = !noCache && prompt ? prompt : null;
+
+    if (cacheKey) {
+      const cached = responseCache.get(cacheKey);
+      if (cached) {
+        try { port.postMessage({ chunk: cached }); port.postMessage({ done: true }); } catch {}
+        return;
+      }
     }
 
-    const settings = await chrome.storage.sync.get(["apiMode", "directApiKey", "directProvider", "deployType", "selfHostedUrl"]);
-
+    const msgs = messages || [{ role: "user", content: prompt }];
     let fullText = "";
     const onChunk = (chunk) => {
       fullText += chunk;
@@ -52,9 +56,11 @@ chrome.runtime.onConnect.addListener((port) => {
     };
 
     try {
-      await dispatchStream(settings, prompt, onChunk);
-      responseCache.set(prompt, fullText);
-      if (responseCache.size > 50) responseCache.delete(responseCache.keys().next().value);
+      await streamGroq(msgs, onChunk);
+      if (cacheKey) {
+        responseCache.set(cacheKey, fullText);
+        if (responseCache.size > 50) responseCache.delete(responseCache.keys().next().value);
+      }
       try { port.postMessage({ done: true }); } catch {}
     } catch (err) {
       try { port.postMessage({ error: err.message }); } catch {}
@@ -62,77 +68,32 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-// ── Routage du streaming ───────────────────────────────────────────────────────
+// ── Groq streaming ─────────────────────────────────────────────────────────────
 
-async function dispatchStream(settings, prompt, onChunk) {
-  if (!settings.apiMode || settings.apiMode === "backend") {
-    // Le backend ne supporte pas le streaming — réponse unique simulée
-    const text = await callBackendAPI(prompt);
-    onChunk(text);
-    return;
-  }
+async function streamGroq(messages, onChunk) {
+  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
+  if (!groqApiKey) throw new Error("Aucune clé API configurée. Ouvrez les paramètres pour en ajouter une.");
 
-  if (settings.deployType === "selfhosted") {
-    return streamOpenAICompat(
-      `${settings.selfHostedUrl}/chat/completions`,
-      settings.directApiKey || "",
-      "default",
-      prompt,
-      onChunk
-    );
-  }
-
-  const provider = settings.directProvider || "groq";
-
-  if (provider === "gemini") return streamGemini(settings.directApiKey, prompt, onChunk);
-
-  const urlMap = {
-    openai:  "https://api.openai.com/v1/chat/completions",
-    mistral: "https://api.mistral.ai/v1/chat/completions",
-    groq:    "https://api.groq.com/openai/v1/chat/completions",
-  };
-  const modelMap = {
-    openai:  "gpt-4o-mini",
-    mistral: "mistral-small-latest",
-    groq:    "llama-3.3-70b-versatile",
-  };
-  return streamOpenAICompat(
-    urlMap[provider]  || urlMap.groq,
-    settings.directApiKey,
-    modelMap[provider] || modelMap.groq,
-    prompt,
-    onChunk
-  );
-}
-
-// ── Implémentations SSE ────────────────────────────────────────────────────────
-
-async function streamOpenAICompat(url, apiKey, model, prompt, onChunk) {
-  if (!apiKey) throw new Error("Clé API non configurée");
-  const res = await fetch(url, {
+  const res = await fetch(GROQ_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, max_tokens: 1024, stream: true, messages: [{ role: "user", content: prompt }] })
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${groqApiKey}`
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      max_tokens: 1024,
+      stream: true,
+      messages
+    })
   });
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `Erreur (${res.status})`); }
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e?.error?.message || `Erreur Groq (${res.status})`);
+  }
   await consumeSSE(res, (data) => {
     if (data === "[DONE]") return;
     try { const c = JSON.parse(data).choices?.[0]?.delta?.content; if (c) onChunk(c); } catch {}
-  });
-}
-
-async function streamGemini(apiKey, prompt, onChunk) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?key=${apiKey}&alt=sse`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1024 } })
-    }
-  );
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `Erreur Gemini (${res.status})`); }
-  await consumeSSE(res, (data) => {
-    try { const t = JSON.parse(data).candidates?.[0]?.content?.parts?.[0]?.text; if (t) onChunk(t); } catch {}
   });
 }
 
@@ -150,54 +111,4 @@ async function consumeSSE(res, onData) {
       if (line.startsWith("data: ")) onData(line.slice(6).trim());
     }
   }
-}
-
-// ── Fallbacks non-streaming ────────────────────────────────────────────────────
-
-async function callBackendAPI(prompt) {
-  const res = await fetch(`${BACKEND_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt })
-  });
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error || `Erreur backend (${res.status})`); }
-  const d = await res.json();
-  if (!d.success) throw new Error(d.error || "Erreur inconnue du backend");
-  return d.text;
-}
-
-async function callSelfHosted(baseUrl, apiKey, prompt) {
-  if (!baseUrl) throw new Error("URL du modèle non configurée");
-  const headers = { "Content-Type": "application/json" };
-  if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST", headers,
-    body: JSON.stringify({ model: "default", max_tokens: 1024, messages: [{ role: "user", content: prompt }] })
-  });
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `Erreur (${res.status})`); }
-  const d = await res.json();
-  return d.choices?.[0]?.message?.content || "";
-}
-
-async function callDirectAPI(apiKey, provider, prompt) {
-  if (!apiKey) throw new Error("Clé API non configurée");
-  if (provider === "gemini") {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1024 } })
-    });
-    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `Erreur Gemini (${res.status})`); }
-    const d = await res.json();
-    return d.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  }
-  const urlMap   = { openai: "https://api.openai.com/v1/chat/completions", mistral: "https://api.mistral.ai/v1/chat/completions", groq: "https://api.groq.com/openai/v1/chat/completions" };
-  const modelMap = { openai: "gpt-4o-mini", mistral: "mistral-small-latest", groq: "llama-3.3-70b-versatile" };
-  const res = await fetch(urlMap[provider] || urlMap.groq, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-    body: JSON.stringify({ model: modelMap[provider] || modelMap.groq, max_tokens: 1024, messages: [{ role: "user", content: prompt }] })
-  });
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error?.message || `Erreur API (${res.status})`); }
-  const d = await res.json();
-  return d.choices?.[0]?.message?.content || "";
 }
