@@ -259,6 +259,72 @@
     }
     .clear-history-btn:hover { background: rgba(224,108,117,0.08); }
 
+    /* ── Chat ── */
+    #panel-chat { display: none; flex-direction: column; gap: 0; }
+    #panel-chat.active { display: flex; }
+    .chat-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .chat-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); font-weight: 500; }
+    .chat-clear-btn {
+      padding: 4px 10px; background: transparent; border: 1px solid rgba(224,108,117,0.3);
+      border-radius: 6px; color: var(--red); cursor: pointer;
+      font-family: var(--font); font-size: 11px; transition: all 0.15s;
+    }
+    .chat-clear-btn:hover { background: rgba(224,108,117,0.08); }
+    .chat-messages {
+      min-height: 80px; max-height: 320px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+    }
+    .chat-messages::-webkit-scrollbar { width: 5px; }
+    .chat-messages::-webkit-scrollbar-track { background: transparent; }
+    .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .chat-empty { color: var(--text-muted); font-size: 12.5px; text-align: center; padding: 32px 16px; line-height: 1.8; }
+    .chat-msg { display: flex; }
+    .chat-msg-user { justify-content: flex-end; }
+    .chat-msg-assistant { justify-content: flex-start; }
+    .chat-bubble {
+      max-width: 85%; padding: 8px 12px;
+      font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+    }
+    .chat-msg-user .chat-bubble {
+      background: var(--accent-dim); border: 1px solid rgba(200,169,110,0.25);
+      color: var(--text); border-radius: 10px 10px 2px 10px;
+    }
+    .chat-msg-assistant .chat-bubble {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px 10px 10px 2px;
+    }
+    .chat-bubble-loading { display: flex; align-items: center; gap: 8px; color: var(--text-muted); min-height: 32px; }
+    .chat-copy-btn {
+      display: block; margin-top: 6px; padding: 0;
+      background: none; border: none; cursor: pointer;
+      font-size: 13px; opacity: 0.4; transition: opacity 0.15s;
+    }
+    .chat-msg-assistant .chat-bubble:hover .chat-copy-btn { opacity: 1; }
+    .chat-input-row {
+      display: flex; gap: 8px; align-items: flex-end;
+      border-top: 1px solid var(--border); padding-top: 10px;
+    }
+    .chat-input {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text);
+      font-family: var(--font); font-size: 13px; line-height: 1.5;
+      padding: 9px 12px; resize: none; outline: none; transition: border-color 0.15s;
+      min-height: 40px; max-height: 100px; overflow-y: auto;
+    }
+    .chat-input::placeholder { color: var(--text-sub); }
+    .chat-input:focus { border-color: var(--accent); }
+    .chat-send-btn {
+      width: 36px; height: 36px; flex-shrink: 0;
+      background: var(--accent); border: none; border-radius: var(--radius);
+      color: #0e0e10; cursor: pointer; font-size: 16px; font-weight: bold;
+      display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+    }
+    .chat-send-btn:hover { background: #d9bc82; transform: translateY(-1px); }
+    .chat-send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
     /* ── Hidden ── */
     .hidden { display: none !important; }
   </style>
@@ -285,6 +351,7 @@
 <div class="tabs">
   <button class="tab active" data-tab="translate">🌐 Traduire</button>
   <button class="tab" data-tab="correct">✏️ Corriger</button>
+  <button class="tab" data-tab="chat">💬 Chat</button>
   <button class="tab" data-tab="rewrite">✦ Reformuler</button>
   <button class="tab" data-tab="history">🕐 Historique</button>
 </div>
@@ -399,6 +466,21 @@
     </div>
 
   </div><!-- /inputArea -->
+
+  <!-- CHAT panel -->
+  <div class="tab-panel" id="panel-chat">
+    <div class="chat-header">
+      <span class="chat-title">Conversation</span>
+      <button class="chat-clear-btn" id="clearChatBtn">🗑 Vider</button>
+    </div>
+    <div class="chat-messages" id="chatMessages">
+      <div class="chat-empty">Posez n'importe quelle question à l'IA…</div>
+    </div>
+    <div class="chat-input-row">
+      <textarea class="chat-input" id="chatInput" placeholder="Votre question… (Ctrl+Entrée pour envoyer)" rows="2"></textarea>
+      <button class="chat-send-btn" id="chatSendBtn" title="Envoyer">↑</button>
+    </div>
+  </div>
 
   <!-- HISTORY panel -->
   <div class="tab-panel" id="panel-history">
