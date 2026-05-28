@@ -1,5 +1,19 @@
 // content.js — Injecté dans toutes les pages
 
+function detectInputLanguage(text) {
+  return new Promise(resolve => {
+    chrome.i18n.detectLanguage(text, result => {
+      const code = result?.languages?.[0]?.language;
+      const names = {
+        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
+        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
+        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
+      };
+      resolve(names[code] || null);
+    });
+  });
+}
+
 let savedRange = null;
 let savedActiveElement = null;
 let overlayEl = null;
@@ -136,7 +150,7 @@ function buildTranslationOverlay(originalText, selectedLang, rect) {
 
 // ── Correction ────────────────────────────────────────────────────────────────
 
-function handleInlineCorrection(originalText) {
+async function handleInlineCorrection(originalText) {
   savedActiveElement = document.activeElement;
   const sel = window.getSelection();
   savedRange = sel?.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
@@ -144,7 +158,11 @@ function handleInlineCorrection(originalText) {
 
   buildActionOverlay("Correction en cours…", rect);
 
-  const prompt = `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds UNIQUEMENT dans la langue du texte contenu dans les balises <input>. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${originalText}\n</input>`;
+  const langName = await detectInputLanguage(originalText);
+  const langInstruction = langName
+    ? `IMPORTANT: Your response must be in ${langName}. Do not translate.`
+    : `IMPORTANT: Ta réponse doit être dans la même langue que le texte dans les balises <input>. Ne traduis pas.`;
+  const prompt = `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${originalText}\n</input>\n\n${langInstruction}`;
   let accumulated = "";
 
   streamViaPort(
@@ -165,7 +183,7 @@ function handleInlineCorrection(originalText) {
 
 // ── Reformulation ─────────────────────────────────────────────────────────────
 
-function handleInlineRewrite(originalText) {
+async function handleInlineRewrite(originalText) {
   savedActiveElement = document.activeElement;
   const sel = window.getSelection();
   savedRange = sel?.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
@@ -173,7 +191,11 @@ function handleInlineRewrite(originalText) {
 
   buildActionOverlay("Reformulation en cours…", rect);
 
-  const prompt = `Reformule le texte ci-dessous en améliorant le style et la fluidité, sans changer le sens ni les idées. Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${originalText}\n</input>\n\nIMPORTANT: Ta réponse doit être écrite dans la même langue que le texte dans les balises <input>. Ne traduis pas, ne change pas de langue.`;
+  const langName = await detectInputLanguage(originalText);
+  const langInstruction = langName
+    ? `IMPORTANT: Your response must be in ${langName}. Do not translate.`
+    : `IMPORTANT: Ta réponse doit être dans la même langue que le texte dans les balises <input>. Ne traduis pas.`;
+  const prompt = `Reformule le texte ci-dessous en améliorant le style et la fluidité, sans changer le sens ni les idées. Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${originalText}\n</input>\n\n${langInstruction}`;
   let accumulated = "";
 
   streamViaPort(

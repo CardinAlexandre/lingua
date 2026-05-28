@@ -166,7 +166,10 @@ async function run() {
   const text = inputText.value.trim();
   if (!text) { showError("Veuillez saisir du texte."); return; }
 
-  const prompt = buildPrompt(text);
+  const langName = (currentTab === "correct" || currentTab === "rewrite")
+    ? await detectInputLanguage(text)
+    : null;
+  const prompt = buildPrompt(text, langName);
   setLoading(true);
   hideError();
   hideDetectedLang();
@@ -217,9 +220,25 @@ async function run() {
   port.postMessage({ prompt });
 }
 
+// ── Language detection ────────────────────────────────────────────────────────
+
+function detectInputLanguage(text) {
+  return new Promise(resolve => {
+    chrome.i18n.detectLanguage(text, result => {
+      const code = result?.languages?.[0]?.language;
+      const names = {
+        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
+        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
+        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
+      };
+      resolve(names[code] || null);
+    });
+  });
+}
+
 // ── Prompt builder ────────────────────────────────────────────────────────────
 
-function buildPrompt(text) {
+function buildPrompt(text, langName) {
   if (currentTab === "translate") {
     const langFrom = document.getElementById("langFrom");
     const langTo   = document.getElementById("langTo");
@@ -237,8 +256,12 @@ function buildPrompt(text) {
     return `Traduis le texte suivant depuis le ${fromLabel} vers le ${toLabel}. Retourne uniquement la traduction, sans explication.\n\nTexte :\n${text}`;
   }
 
+  const langInstruction = langName
+    ? `IMPORTANT: Your response must be in ${langName}. Do not translate.`
+    : `IMPORTANT: Ta réponse doit être dans la même langue que le texte dans les balises <input>. Ne traduis pas.`;
+
   if (currentTab === "correct") {
-    return `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds UNIQUEMENT dans la langue du texte contenu dans les balises <input>. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${text}\n</input>`;
+    return `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${text}\n</input>\n\n${langInstruction}`;
   }
 
   if (currentTab === "rewrite") {
@@ -249,7 +272,7 @@ function buildPrompt(text) {
       formel:       "Adopte un registre formel et soutenu. ",
     };
     const guide = styleMap[currentTone] || "";
-    return `Reformule le texte ci-dessous en améliorant le style et la fluidité sans changer le sens. ${guide}Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${text}\n</input>\n\nIMPORTANT: Ta réponse doit être écrite dans la même langue que le texte dans les balises <input>. Ne traduis pas, ne change pas de langue.`;
+    return `Reformule le texte ci-dessous en améliorant le style et la fluidité sans changer le sens. ${guide}Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${text}\n</input>\n\n${langInstruction}`;
   }
 
   return text;
