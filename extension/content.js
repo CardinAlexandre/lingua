@@ -144,7 +144,7 @@ function handleInlineCorrection(originalText) {
 
   buildActionOverlay("Correction en cours…", rect);
 
-  const prompt = `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique (ex: "je n'est pas" → "je n'ai pas"). Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${originalText}`;
+  const prompt = `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds UNIQUEMENT dans la langue du texte contenu dans les balises <input>. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${originalText}\n</input>`;
   let accumulated = "";
 
   streamViaPort(
@@ -173,7 +173,7 @@ function handleInlineRewrite(originalText) {
 
   buildActionOverlay("Reformulation en cours…", rect);
 
-  const prompt = `Reformule le texte suivant en améliorant le style et la fluidité, sans changer le sens ni les idées. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte reformulé, sans explication.\n\nTexte :\n${originalText}`;
+  const prompt = `Reformule le texte ci-dessous en améliorant le style et la fluidité, sans changer le sens ni les idées. Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${originalText}\n</input>\n\nIMPORTANT: Ta réponse doit être écrite dans la même langue que le texte dans les balises <input>. Ne traduis pas, ne change pas de langue.`;
   let accumulated = "";
 
   streamViaPort(

@@ -238,7 +238,7 @@ function buildPrompt(text) {
   }
 
   if (currentTab === "correct") {
-    return `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${text}`;
+    return `Corrige le texte ci-dessous : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds UNIQUEMENT dans la langue du texte contenu dans les balises <input>. Retourne uniquement le texte corrigé, sans explication.\n\n<input>\n${text}\n</input>`;
   }
 
   if (currentTab === "rewrite") {
@@ -249,7 +249,7 @@ function buildPrompt(text) {
       formel:       "Adopte un registre formel et soutenu. ",
     };
     const guide = styleMap[currentTone] || "";
-    return `Reformule le texte suivant en améliorant le style et la fluidité sans changer le sens. ${guide}Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte reformulé.\n\nTexte :\n${text}`;
+    return `Reformule le texte ci-dessous en améliorant le style et la fluidité sans changer le sens. ${guide}Retourne uniquement le texte reformulé, sans explication.\n\n<input>\n${text}\n</input>\n\nIMPORTANT: Ta réponse doit être écrite dans la même langue que le texte dans les balises <input>. Ne traduis pas, ne change pas de langue.`;
   }
 
   return text;
@@ -489,7 +489,7 @@ async function sendChat() {
 
   chatHistory.push({ role: "user", content: text });
   const messagesForAPI = [
-    { role: "system", content: "Tu es un assistant IA intégré à l'extension Lingua. Réponds de manière concise et claire." },
+    { role: "system", content: "Tu es un assistant IA intégré à l'extension Lingua. Réponds de manière concise et claire. Réponds toujours dans la même langue que le message de l'utilisateur." },
     ...chatHistory,
   ];
   chatHistory.push({ role: "assistant", content: "" });
