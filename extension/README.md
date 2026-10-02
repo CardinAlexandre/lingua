@@ -7,10 +7,11 @@ Extension Chrome de traduction, correction et reformulation de texte propulsée 
 - **Traduction** — Traduisez vers 28 langues avec détection automatique de la langue source
 - **Correction** — Corrigez orthographe, grammaire, conjugaison et cohérence sémantique (style préservé)
 - **Reformulation** — Améliorez le style et la fluidité d'un texte sans en changer le sens (tons : Neutre, Percutant, Décontracté, Formel)
+- **Chat** — Posez n'importe quelle question à l'IA depuis le popup
 - **Bouton flottant** — Surlignez du texte sur n'importe quelle page pour faire apparaître le logo Lingua et choisir l'action
 - **Overlay inline** — Résultats affichés directement sur la page avec streaming en temps réel, sans changer d'onglet
 - **Historique** — Les 30 dernières opérations sont conservées et accessibles depuis le popup
-- **Multi-fournisseurs** — Groq, Gemini, Mistral, OpenAI, ou un modèle auto-hébergé
+- **Choix automatique du modèle** — Lingua utilise le meilleur modèle Groq disponible et bascule sur un autre en cas de quota épuisé ou de modèle retiré
 
 ## Installation
 
@@ -23,26 +24,17 @@ Extension Chrome de traduction, correction et reformulation de texte propulsée 
 
 ## Configuration
 
-Cliquez sur l'icône Lingua puis sur ⚙ pour accéder aux paramètres.
+Lingua utilise l'API [Groq](https://console.groq.com), qui propose un niveau gratuit.
 
-### Mode Backend sécurisé (recommandé, gratuit)
+1. Créez une clé sur https://console.groq.com/keys
+2. Cliquez sur l'icône Lingua puis sur ⚙
+3. Collez la clé et enregistrez
 
-Utilise notre serveur avec une clé Groq partagée. Aucune configuration requise, sélectionnez simplement **Backend sécurisé** et enregistrez.
+La clé est stockée dans votre navigateur et n'est envoyée qu'à l'API Groq.
 
-### Mode Appel direct
+### Modèles
 
-Utilisez votre propre clé API auprès d'un fournisseur :
-
-| Fournisseur | Tier gratuit | Lien |
-|---|---|---|
-| Groq | Oui | https://console.groq.com/keys |
-| Google Gemini | Oui | https://aistudio.google.com/apikey |
-| Mistral AI | Non | https://console.mistral.ai/api-keys |
-| OpenAI | Non | https://platform.openai.com/api-keys |
-
-### Mode Auto-hébergé
-
-Si vous disposez d'un modèle local (Ollama, LM Studio…) exposant une API compatible OpenAI, sélectionnez **Auto-hébergé** et renseignez l'URL de votre endpoint (ex: `http://localhost:11434/v1`).
+Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `background.js` (par défaut `openai/gpt-oss-120b`, puis `openai/gpt-oss-20b`). Si aucun n'est disponible, Lingua utilise un autre modèle de chat proposé par Groq.
 
 ## Utilisation
 
@@ -61,13 +53,14 @@ Les langues choisies sont mémorisées d'une session à l'autre. En mode **Déte
 2. Le logo Lingua apparaît au-dessus de la sélection
 3. Survolez-le pour choisir **Traduire**, **Corriger** ou **Reformuler**
 4. L'overlay s'ouvre avec le résultat en streaming directement sur la page
+5. **Accepter** remplace le texte sélectionné (y compris dans Gmail, Notion et les autres éditeurs, avec `Ctrl+Z` pour annuler)
 
 ### Depuis le clic droit
 
 1. Sélectionnez du texte sur n'importe quelle page
 2. Faites un clic droit et choisissez **Traduire**, **Corriger** ou **Reformuler avec Lingua**
 
-> Pour la traduction via clic droit, la paire de langues est configurable dans les paramètres (section *Menu contextuel*).
+Sur la page, la traduction utilise par défaut votre paire de langues (paramètres) : un texte en langue A est traduit en langue B, tout autre texte en langue A. Le sélecteur de l'overlay permet de choisir une autre langue cible.
 
 ### Historique
 

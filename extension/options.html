@@ -215,8 +215,8 @@
   <p class="section-title">Menu contextuel — Traduction rapide</p>
 
   <div class="info-box">
-    Quand vous faites un <strong>clic droit → Traduire</strong>, Lingua détecte automatiquement la langue du texte sélectionné et le traduit dans l'autre langue de la paire ci-dessous.<br/><br/>
-    <strong>Exemple :</strong> si la paire est Français / Anglais, un texte en français sera traduit en anglais, et inversement.
+    Quand vous traduisez une sélection sur une page (<strong>clic droit</strong> ou bouton flottant), Lingua détecte la langue du texte : un texte en langue A est traduit en langue B, tout autre texte est traduit en langue A.<br/><br/>
+    <strong>Exemple :</strong> avec Français / Anglais, un texte en français est traduit en anglais, un texte en anglais ou en espagnol est traduit en français.
   </div>
 
   <div class="field">
@@ -224,30 +224,12 @@
     <div class="lang-pair">
       <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
         <span style="font-size:11px;color:var(--text-muted);">Langue A</span>
-        <select id="langAInput">
-          <option value="Français">Français</option>
-          <option value="Anglais">Anglais</option>
-          <option value="Espagnol">Espagnol</option>
-          <option value="Allemand">Allemand</option>
-          <option value="Italien">Italien</option>
-          <option value="Portugais">Portugais</option>
-          <option value="Néerlandais">Néerlandais</option>
-          <option value="Russe">Russe</option>
-        </select>
+        <select id="langAInput"></select>
       </div>
       <span class="lang-separator" style="margin-top:18px;">⇄</span>
       <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
         <span style="font-size:11px;color:var(--text-muted);">Langue B</span>
-        <select id="langBInput">
-          <option value="Anglais">Anglais</option>
-          <option value="Français">Français</option>
-          <option value="Espagnol">Espagnol</option>
-          <option value="Allemand">Allemand</option>
-          <option value="Italien">Italien</option>
-          <option value="Portugais">Portugais</option>
-          <option value="Néerlandais">Néerlandais</option>
-          <option value="Russe">Russe</option>
-        </select>
+        <select id="langBInput"></select>
       </div>
     </div>
   </div>
@@ -261,6 +243,7 @@
   </div>
 </div>
 
+<script src="shared.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

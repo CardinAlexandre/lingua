@@ -368,58 +368,12 @@
       <div class="lang-row">
         <div class="lang-col">
           <span class="lang-label">De</span>
-          <select class="lang-select" id="langFrom">
-            <option value="auto">Détection auto</option>
-            <option value="fr">Français</option>
-            <option value="en">Anglais</option>
-            <option value="es">Espagnol</option>
-            <option value="de">Allemand</option>
-            <option value="it">Italien</option>
-            <option value="pt">Portugais</option>
-            <option value="zh">Chinois</option>
-            <option value="ja">Japonais</option>
-            <option value="ar">Arabe</option>
-            <option value="ru">Russe</option>
-            <option value="nl">Néerlandais</option>
-            <option value="pl">Polonais</option>
-            <option value="sv">Suédois</option>
-          </select>
+          <select class="lang-select" id="langFrom"></select>
         </div>
         <button class="swap-btn" id="swapLangs" title="Inverser" style="margin-bottom:1px;">⇄</button>
         <div class="lang-col">
           <span class="lang-label">Vers</span>
-          <select class="lang-select" id="langTo">
-            <option value="fr">Français</option>
-            <option value="en">Anglais</option>
-            <option value="es">Espagnol</option>
-            <optgroup label="───────────">
-              <option value="de">Allemand</option>
-              <option value="ar">Arabe</option>
-              <option value="zh">Chinois (simplifié)</option>
-              <option value="zh-tw">Chinois (traditionnel)</option>
-              <option value="ko">Coréen</option>
-              <option value="da">Danois</option>
-              <option value="el">Grec</option>
-              <option value="he">Hébreu</option>
-              <option value="hi">Hindi</option>
-              <option value="hu">Hongrois</option>
-              <option value="id">Indonésien</option>
-              <option value="it">Italien</option>
-              <option value="ja">Japonais</option>
-              <option value="nl">Néerlandais</option>
-              <option value="no">Norvégien</option>
-              <option value="fa">Persan</option>
-              <option value="pl">Polonais</option>
-              <option value="pt">Portugais</option>
-              <option value="ro">Roumain</option>
-              <option value="ru">Russe</option>
-              <option value="sv">Suédois</option>
-              <option value="th">Thaï</option>
-              <option value="tr">Turc</option>
-              <option value="uk">Ukrainien</option>
-              <option value="vi">Vietnamien</option>
-            </optgroup>
-          </select>
+          <select class="lang-select" id="langTo"></select>
         </div>
       </div>
       <div id="detectedLang" class="detected-lang hidden"></div>
@@ -490,6 +444,7 @@
 
 </div>
 
+<script src="shared.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>
