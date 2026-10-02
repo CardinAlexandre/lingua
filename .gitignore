@@ -1,3 +1,7 @@
 node_modules/
 backend/.env
 backend/.env.local
+
+# Extension packagée et clé de signature
+*.crx
+*.pem
