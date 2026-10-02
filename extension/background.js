@@ -20,6 +20,15 @@ const modelCooldown = new Map();
 // Cache en mémoire — vit tant que le service worker est actif
 const responseCache = new Map();
 
+// Erreur typée pour que l'interface propose la bonne action (paramètres, réessayer)
+class LinguaError extends Error {
+  constructor(message, code, retryAfter) {
+    super(message);
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
 // ── Menu contextuel ────────────────────────────────────────────────────────────
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -85,39 +94,84 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       send({ done: true });
     } catch (err) {
-      if (err.name !== "AbortError") send({ error: err.message });
+      if (err.name === "AbortError") return;
+      send({ error: err.message, errorCode: err.code || "unknown", retryAfter: err.retryAfter });
     }
   });
 });
+
+// ── Messages ponctuels ────────────────────────────────────────────────────────
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "OPEN_OPTIONS") {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
+  if (message.type === "TEST_KEY") {
+    testApiKey(message.key).then(sendResponse);
+    return true; // réponse asynchrone
+  }
+});
+
+async function testApiKey(key) {
+  try {
+    const res = await fetch(GROQ_MODELS_URL, { headers: { "Authorization": `Bearer ${key}` } });
+    if (res.ok) {
+      // Clé valide : on profite de la réponse pour rafraîchir la liste des modèles
+      const { data } = await res.json();
+      const ids = (data || []).filter((m) => m.active !== false).map((m) => m.id);
+      await chrome.storage.local.set({ groqModelsCache: { ids, fetchedAt: Date.now() } });
+      return { ok: true };
+    }
+    if (res.status === 401 || res.status === 403) return { ok: false, error: "Clé refusée par Groq." };
+    return { ok: false, error: `Groq a répondu avec une erreur (${res.status}).` };
+  } catch {
+    return { ok: false, error: "Impossible de joindre Groq. Vérifiez votre connexion." };
+  }
+}
 
 // ── Groq streaming ─────────────────────────────────────────────────────────────
 
 async function streamGroq(messages, onChunk, signal) {
   const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
-  if (!groqApiKey) throw new Error("Aucune clé API configurée. Ouvrez les paramètres pour en ajouter une.");
+  if (!groqApiKey) throw new LinguaError("Aucune clé API configurée.", "no_key");
 
   const candidates = await getCandidateModels(groqApiKey);
   let lastError = null;
+  let minRetryAfter = Infinity;
 
   for (const model of candidates) {
-    const res = await fetch(GROQ_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${groqApiKey}`
-      },
-      body: JSON.stringify(buildBody(model, messages)),
-      signal
-    });
+    let res;
+    try {
+      res = await fetch(GROQ_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${groqApiKey}`
+        },
+        body: JSON.stringify(buildBody(model, messages)),
+        signal
+      });
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      throw new LinguaError("Impossible de joindre Groq. Vérifiez votre connexion.", "network");
+    }
 
     if (!res.ok) {
       const e = await res.json().catch(() => ({}));
-      lastError = new Error(e?.error?.message || `Erreur Groq (${res.status})`);
+      lastError = new LinguaError(e?.error?.message || `Erreur Groq (${res.status})`, "unknown");
 
+      if (res.status === 401 || res.status === 403) {
+        throw new LinguaError("Clé API refusée par Groq. Vérifiez-la dans les paramètres.", "auth");
+      }
       if (res.status === 429) {
         // Quota épuisé : on écarte ce modèle jusqu'à la fin du délai indiqué
         const retryAfter = parseFloat(res.headers.get("retry-after")) || 60;
         modelCooldown.set(model, Date.now() + retryAfter * 1000);
+        minRetryAfter = Math.min(minRetryAfter, retryAfter);
+        lastError = new LinguaError(
+          `Quota Groq atteint. Réessayez dans ${formatDelay(retryAfter)}.`, "rate_limit", Math.ceil(retryAfter)
+        );
         continue;
       }
       if (isModelUnavailable(res.status, e)) {
@@ -140,7 +194,18 @@ async function streamGroq(messages, onChunk, signal) {
     return { truncated };
   }
 
-  throw lastError || new Error("Aucun modèle Groq disponible pour le moment.");
+  if (lastError?.code === "rate_limit" && minRetryAfter < Infinity) {
+    throw new LinguaError(
+      `Quota Groq atteint sur tous les modèles. Réessayez dans ${formatDelay(minRetryAfter)}.`, "rate_limit", Math.ceil(minRetryAfter)
+    );
+  }
+  throw lastError || new LinguaError("Aucun modèle Groq disponible pour le moment.", "unknown");
+}
+
+function formatDelay(seconds) {
+  if (seconds < 90) return `${Math.ceil(seconds)} s`;
+  if (seconds < 5400) return `${Math.ceil(seconds / 60)} min`;
+  return `${Math.round(seconds / 3600)} h`;
 }
 
 function buildBody(model, messages) {

@@ -150,17 +150,92 @@ function linguaSameText(a, b) {
   return norm(a) === norm(b);
 }
 
+// ── Détection de langue dans la réponse ──────────────────────────────────────
+
+// Sépare la balise [LANG:xx] du début de la réponse. `pending` : balise peut-être en cours de réception
+function linguaParseLangTag(text) {
+  const match = text.match(/^\s*\[LANG:([a-z]{2,3}(?:-[a-z]{2,4})?)\]\s*/i);
+  if (match) return { code: match[1], text: text.slice(match[0].length), pending: false };
+  const pending = text.length < 20 && /^\s*\[(L(A(N(G(:[a-z-]{0,8})?)?)?)?)?$/i.test(text);
+  return { code: null, text: pending ? "" : text, pending };
+}
+
+function linguaLangCode(name) {
+  return LINGUA_LANGUAGES.find((l) => l.name === name)?.code || null;
+}
+
+// ── Différences (correction) ──────────────────────────────────────────────────
+
+// Diff mot à mot : renvoie du HTML avec <del class="lingua-del"> et <ins class="lingua-ins">
+function linguaDiffHtml(before, after) {
+  const a = before.split(/(\s+)/).filter(Boolean);
+  const b = after.split(/(\s+)/).filter(Boolean);
+  const n = a.length, m = b.length;
+  if (n * m > 2_000_000) return null; // texte trop long pour un diff rapide
+
+  // Table de plus longue sous-séquence commune
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const parts = [];
+  const push = (type, text) => {
+    const last = parts[parts.length - 1];
+    if (last && last.type === type) last.text += text;
+    else parts.push({ type, text });
+  };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j])                 { push("eq", a[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { push("del", a[i]); i++; }
+    else                               { push("ins", b[j]); j++; }
+  }
+  while (i < n) push("del", a[i++]);
+  while (j < m) push("ins", b[j++]);
+
+  return parts.map((p) => {
+    if (p.type === "eq" || !p.text.trim()) return p.type === "del" ? "" : linguaEscape(p.text);
+    return `<${p.type} class="lingua-${p.type}">${linguaEscape(p.text)}</${p.type}>`;
+  }).join("");
+}
+
+// ── Erreurs ───────────────────────────────────────────────────────────────────
+// Codes envoyés par le background : no_key, auth, rate_limit, network, unknown
+
+function linguaErrorAction(code) {
+  return code === "no_key" || code === "auth" ? "settings" : "retry";
+}
+
+// ── Réglages ──────────────────────────────────────────────────────────────────
+
+const LINGUA_SETTINGS_DEFAULTS = {
+  floatingButton: true,       // bouton flottant sur les sélections
+  floatingDisabledSites: [],  // sites où le bouton flottant est masqué
+  liveTranslate: true,        // traduction pendant la saisie dans le popup
+};
+
+async function linguaGetSettings() {
+  const data = await chrome.storage.sync.get(Object.keys(LINGUA_SETTINGS_DEFAULTS));
+  return { ...LINGUA_SETTINGS_DEFAULTS, ...data };
+}
+
 // ── Historique ────────────────────────────────────────────────────────────────
 
 const LINGUA_HISTORY_MAX = 30;
 
-async function linguaAddHistory({ type, input, output, meta }) {
+// `replaceId` remplace une entrée existante (traduction pendant la saisie). Renvoie l'id de l'entrée
+async function linguaAddHistory({ type, input, output, meta, replaceId }) {
   const { history = [] } = await chrome.storage.local.get("history");
   const entry = {
-    id: Date.now(), ts: Date.now(), type, meta,
+    id: Date.now() + Math.random(), ts: Date.now(), type, meta,
     input: input.slice(0, 500), output: output.slice(0, 500),
   };
-  await chrome.storage.local.set({ history: [entry, ...history].slice(0, LINGUA_HISTORY_MAX) });
+  const rest = replaceId ? history.filter((e) => e.id !== replaceId) : history;
+  await chrome.storage.local.set({ history: [entry, ...rest].slice(0, LINGUA_HISTORY_MAX) });
+  return entry.id;
 }
 
 // ── Divers ────────────────────────────────────────────────────────────────────
