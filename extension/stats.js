@@ -1,6 +1,6 @@
 const MODEL_LABELS = {
-  "llama-3.3-70b-versatile": "Llama 3.3 · 70B Versatile",
-  "llama-3.1-8b-instant":    "Llama 3.1 · 8B Instant (fallback 429)",
+  "openai/gpt-oss-120b": "GPT-OSS · 120B",
+  "openai/gpt-oss-20b":  "GPT-OSS · 20B (repli)",
 };
 
 async function loadStats() {
