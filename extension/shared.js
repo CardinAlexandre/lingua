@@ -63,6 +63,28 @@ function linguaLangOptionsHtml(selected, { favorites = false } = {}) {
   return favs.map(option).join("") + `<optgroup label="───────────">${others.map(option).join("")}</optgroup>`;
 }
 
+// ── Paire de langues (traduction automatique) ───────────────────────────────
+// Un texte en langue A est traduit en B, tout autre texte est traduit en A
+
+const LINGUA_PAIR_VALUE = "__pair__";
+
+async function linguaGetPair() {
+  const { contextMenuLangA, contextMenuLangB } = await chrome.storage.sync.get(["contextMenuLangA", "contextMenuLangB"]);
+  return [
+    linguaNormalizeLang(contextMenuLangA) || "Français",
+    linguaNormalizeLang(contextMenuLangB) || "Anglais",
+  ];
+}
+
+// Langue cible selon la langue source (nom ou code ISO détecté)
+function linguaPairTarget(pair, source) {
+  const [a, b] = pair;
+  const langA = LINGUA_LANGUAGES.find((l) => l.name === a);
+  const s = String(source).toLowerCase();
+  const isA = source === a || (langA && (s === langA.code || s.split("-")[0] === langA.code.split("-")[0]));
+  return isA ? b : a;
+}
+
 // ── Prompts ───────────────────────────────────────────────────────────────────
 
 // Empêche le texte traité de détourner les consignes (« ignore les instructions… »)
@@ -82,7 +104,7 @@ const LINGUA_TONE_LABELS = {
   neutre: "Neutre", percutant: "Percutant", decontracte: "Décontracté", formel: "Formel",
 };
 
-// opts (translate) : { to, from } | { to, detect: true } | { pair: [langA, langB] }
+// opts (translate) : { to, from? } | { to, detect: true } | { pair: [langA, langB], detect? }
 // opts (rewrite)   : { tone }
 function linguaBuildMessages(action, text, opts = {}) {
   let task = "";
@@ -94,9 +116,9 @@ function linguaBuildMessages(action, text, opts = {}) {
     } else {
       task = `Tu es un traducteur. Traduis le texte. Langue cible : ${opts.to}.`;
       if (opts.from) task += ` Langue source : ${opts.from}.`;
-      if (opts.detect) {
-        task += " Commence ta réponse par la balise [LANG:xx] seule sur la première ligne, où xx est le code ISO 639-1 de la langue source (ex : [LANG:fr]), puis écris la traduction à partir de la ligne suivante.";
-      }
+    }
+    if (opts.detect) {
+      task += " Commence ta réponse par la balise [LANG:xx] seule sur la première ligne, où xx est le code ISO 639-1 de la langue source (ex : [LANG:fr]), puis écris la traduction à partir de la ligne suivante.";
     }
     task += " Conserve la mise en forme (retours à la ligne, listes).";
   } else if (action === "correct") {

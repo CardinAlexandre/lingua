@@ -3,6 +3,7 @@
 let currentTab  = "translate";
 let currentTone = "neutre";
 let currentPort = null;
+let langPair    = ["Français", "Anglais"];
 
 const inputText    = document.getElementById("inputText");
 const runBtn       = document.getElementById("runBtn");
@@ -21,17 +22,21 @@ const langToSel    = document.getElementById("langTo");
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
-  const { lastLangFrom, lastLangTo, groqApiKey } =
-    await chrome.storage.sync.get(["lastLangFrom", "lastLangTo", "groqApiKey"]);
+  const { translateFrom, translateTo, groqApiKey } =
+    await chrome.storage.sync.get(["translateFrom", "translateTo", "groqApiKey"]);
 
   apiWarning.classList.toggle("hidden", !!groqApiKey);
+  langPair = await linguaGetPair();
 
-  // Les anciennes versions stockaient des codes ("en") : linguaNormalizeLang les convertit
-  const from = linguaNormalizeLang(lastLangFrom) || "auto";
-  const to   = linguaNormalizeLang(lastLangTo) || "Anglais";
+  // Par défaut : détection auto + paire de langues (A → B, tout le reste → A)
+  const from = linguaNormalizeLang(translateFrom) || "auto";
+  const to   = translateTo === LINGUA_PAIR_VALUE ? LINGUA_PAIR_VALUE : linguaNormalizeLang(translateTo) || LINGUA_PAIR_VALUE;
   langFromSel.innerHTML = `<option value="auto">Détection auto</option>` + linguaLangOptionsHtml(from);
   langFromSel.value = from;
-  langToSel.innerHTML = linguaLangOptionsHtml(to, { favorites: true });
+  langToSel.innerHTML =
+    `<option value="${LINGUA_PAIR_VALUE}">Auto (${linguaEscape(langPair[0])} ⇄ ${linguaEscape(langPair[1])})</option>` +
+    linguaLangOptionsHtml(to, { favorites: true });
+  langToSel.value = to;
 
   chatHistory = await loadChatHistory();
 }
@@ -74,7 +79,7 @@ document.querySelectorAll(".tone-btn").forEach(btn => {
 // ── Lang swap ────────────────────────────────────────────────────────────────
 
 document.getElementById("swapLangs").addEventListener("click", () => {
-  if (langFromSel.value === "auto") return;
+  if (langFromSel.value === "auto" || langToSel.value === LINGUA_PAIR_VALUE) return;
   [langFromSel.value, langToSel.value] = [langToSel.value, langFromSel.value];
   saveLangPrefs();
 });
@@ -83,7 +88,7 @@ langFromSel.addEventListener("change", saveLangPrefs);
 langToSel.addEventListener("change", () => { saveLangPrefs(); hideDetectedLang(); });
 
 function saveLangPrefs() {
-  chrome.storage.sync.set({ lastLangFrom: langFromSel.value, lastLangTo: langToSel.value });
+  chrome.storage.sync.set({ translateFrom: langFromSel.value, translateTo: langToSel.value });
 }
 
 // ── Textarea utilities ────────────────────────────────────────────────────────
@@ -139,6 +144,7 @@ async function run() {
   const messages = buildMessages(text);
   const meta = buildMeta();
   const isAutoDetect = tab === "translate" && langFromSel.value === "auto";
+  const usePair = langToSel.value === LINGUA_PAIR_VALUE;
 
   stopRun();
   setLoading(true);
@@ -175,7 +181,7 @@ async function run() {
         if (match) {
           langExtracted = true;
           langPrefix    = match[0];
-          showDetectedLang(match[1]);
+          showDetectedLang(match[1], usePair);
         } else if (accumulated.length > 25 || accumulated.includes("\n")) {
           langExtracted = true; // pas de préfixe, on affiche tout
         }
@@ -209,9 +215,16 @@ function stopRun() {
 
 function buildMessages(text) {
   if (currentTab === "translate") {
-    return langFromSel.value === "auto"
-      ? linguaBuildMessages("translate", text, { to: langToSel.value, detect: true })
-      : linguaBuildMessages("translate", text, { from: langFromSel.value, to: langToSel.value });
+    const from = langFromSel.value === "auto" ? null : langFromSel.value;
+    if (langToSel.value === LINGUA_PAIR_VALUE) {
+      // Langue source connue : la cible se déduit directement de la paire
+      return from
+        ? linguaBuildMessages("translate", text, { from, to: linguaPairTarget(langPair, from) })
+        : linguaBuildMessages("translate", text, { pair: langPair, detect: true });
+    }
+    return from
+      ? linguaBuildMessages("translate", text, { from, to: langToSel.value })
+      : linguaBuildMessages("translate", text, { to: langToSel.value, detect: true });
   }
   if (currentTab === "rewrite") return linguaBuildMessages("rewrite", text, { tone: currentTone });
   return linguaBuildMessages("correct", text);
@@ -219,8 +232,11 @@ function buildMessages(text) {
 
 function buildMeta() {
   if (currentTab === "translate") {
-    const fromLabel = langFromSel.value === "auto" ? "auto" : langFromSel.value;
-    return `${fromLabel} → ${langToSel.value}`;
+    const from = langFromSel.value === "auto" ? null : langFromSel.value;
+    if (langToSel.value === LINGUA_PAIR_VALUE) {
+      return from ? `${from} → ${linguaPairTarget(langPair, from)}` : `${langPair[0]} ⇄ ${langPair[1]}`;
+    }
+    return `${from || "auto"} → ${langToSel.value}`;
   }
   if (currentTab === "rewrite") return LINGUA_TONE_LABELS[currentTone];
   return "Correction";
@@ -311,9 +327,10 @@ function truncate(str, max) {
 
 // ── Langue détectée ───────────────────────────────────────────────────────────
 
-function showDetectedLang(code) {
+function showDetectedLang(code, usePair) {
   if (!detectedLang) return;
-  detectedLang.textContent = `Détecté : ${linguaLangNameFromCode(code)}`;
+  const target = usePair ? ` → ${linguaPairTarget(langPair, code)}` : "";
+  detectedLang.textContent = `Détecté : ${linguaLangNameFromCode(code)}${target}`;
   detectedLang.classList.remove("hidden");
 }
 
