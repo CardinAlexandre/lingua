@@ -56,15 +56,22 @@
     }
     .btn-icon:hover { border-color: var(--accent); color: var(--accent); }
 
-    /* ── API warning ── */
-    .api-warning {
-      margin: 12px 16px; padding: 10px 14px;
-      background: rgba(200,169,110,0.08); border: 1px solid rgba(200,169,110,0.25);
-      border-radius: var(--radius); font-size: 12px; color: var(--accent);
-      display: flex; align-items: center; gap: 8px; cursor: pointer;
+    /* ── Premier lancement ── */
+    .onboarding { padding: 22px 20px 24px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); }
+    .onboarding-title { font-family: var(--font-serif); font-size: 20px; color: var(--text); }
+    .onboarding-text { color: var(--text-muted); font-size: 12.5px; }
+    .onboarding-steps { padding-left: 18px; color: var(--text); font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+    .onboarding-steps a { color: var(--accent); text-decoration: none; }
+    .onboarding-steps a:hover { text-decoration: underline; }
+    .onboarding-input {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text); font-family: var(--font);
+      font-size: 13px; padding: 10px 12px; outline: none; transition: border-color 0.15s;
     }
-    .api-warning:hover { background: rgba(200,169,110,0.14); }
-    .api-warning.hidden { display: none; }
+    .onboarding-input:focus { border-color: var(--accent); }
+    .onboarding-status { font-size: 12px; min-height: 18px; text-align: center; color: var(--text-muted); }
+    .onboarding-status.error   { color: var(--red); }
+    .onboarding-status.success { color: var(--green); }
 
     /* ── Tab bar ── */
     .tabs { display: flex; padding: 12px 16px 0; gap: 4px; }
@@ -163,36 +170,59 @@
     .cta-btn:hover { background: #d9bc82; transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-glow); }
     .cta-btn:active { transform: translateY(0); }
     .cta-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .cta-btn.stop { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+    .cta-btn.stop:hover { background: var(--surface2); border-color: var(--red); color: var(--red); box-shadow: none; }
 
     /* ── Result area ── */
     .result-wrap { display: none; flex-direction: column; gap: 8px; animation: fadeUp 0.2s ease; }
     .result-wrap.visible { display: flex; }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .result-head { display: flex; align-items: center; justify-content: space-between; }
     .result-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 500; }
+    .result-toggle {
+      background: none; border: none; cursor: pointer; padding: 0;
+      font-family: var(--font); font-size: 11px; color: var(--accent);
+    }
+    .result-toggle:hover { text-decoration: underline; }
     .result-box {
       background: var(--surface2); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 12px; font-size: 13px;
-      line-height: 1.65; color: var(--text); white-space: pre-wrap;
-      min-height: 60px;
+      line-height: 1.65; color: var(--text); white-space: pre-wrap; word-break: break-word;
+      min-height: 60px; max-height: 260px; overflow-y: auto; transition: opacity 0.15s;
     }
+    .result-box::-webkit-scrollbar { width: 5px; }
+    .result-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
     .result-box.loading  { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-muted); }
     .result-box.streaming { opacity: 0.9; }
-    .result-footer { display: flex; align-items: center; justify-content: space-between; }
-    .result-copy {
+    .result-box.stale { opacity: 0.45; }
+    .result-box.info { color: var(--green); min-height: 0; }
+    .result-box del { background: rgba(224,108,117,0.15); color: var(--red); text-decoration: line-through; border-radius: 3px; padding: 0 1px; }
+    .result-box ins { background: rgba(93,191,138,0.15); color: var(--green); text-decoration: none; border-radius: 3px; padding: 0 1px; }
+    .result-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .result-action {
       padding: 5px 10px; background: transparent; border: 1px solid var(--border);
       border-radius: 6px; color: var(--text-muted); cursor: pointer;
-      font-family: var(--font); font-size: 11.5px; transition: all 0.15s;
+      font-family: var(--font); font-size: 11.5px; transition: border-color 0.15s, color 0.15s;
       display: flex; align-items: center; gap: 5px;
     }
-    .result-copy:hover, .result-copy.copied { border-color: var(--green); color: var(--green); }
+    .result-action:hover { border-color: var(--accent); color: var(--accent); }
+    .result-action.done { border-color: var(--green); color: var(--green); }
+    .result-action.primary { border-color: rgba(200,169,110,0.4); color: var(--accent); }
 
     /* ── Error ── */
     .error-msg {
       padding: 10px 12px; background: rgba(224,108,117,0.1);
       border: 1px solid rgba(224,108,117,0.3); border-radius: var(--radius);
       color: var(--red); font-size: 12px; display: none;
+      align-items: center; justify-content: space-between; gap: 10px;
     }
-    .error-msg.visible { display: block; }
+    .error-msg.visible { display: flex; }
+    .error-action {
+      flex-shrink: 0; padding: 4px 10px; background: transparent;
+      border: 1px solid rgba(224,108,117,0.45); border-radius: 6px;
+      color: var(--red); cursor: pointer; font-family: var(--font); font-size: 11.5px;
+    }
+    .error-action:hover { background: rgba(224,108,117,0.12); }
 
     /* ── Spinner ── */
     .spinner {
@@ -342,10 +372,20 @@
   </div>
 </div>
 
-<div class="api-warning hidden" id="apiWarning">
-  <span>🔑</span>
-  <span>Aucune clé API configurée — Cliquez pour en ajouter une</span>
+<!-- Premier lancement : saisie de la clé API -->
+<div class="onboarding hidden" id="onboarding">
+  <div class="onboarding-title">Bienvenue sur Lingua</div>
+  <p class="onboarding-text">Lingua fonctionne avec l'API Groq, qui propose un accès gratuit. Il ne manque que votre clé :</p>
+  <ol class="onboarding-steps">
+    <li>Créez une clé sur <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a></li>
+    <li>Collez-la ci-dessous</li>
+  </ol>
+  <input type="password" class="onboarding-input" id="onboardingKey" placeholder="gsk_••••••••••••••••••••" autocomplete="off" />
+  <button class="cta-btn" id="onboardingSave">Vérifier et enregistrer</button>
+  <div class="onboarding-status" id="onboardingStatus"></div>
 </div>
+
+<div id="mainUi">
 
 <!-- Tabs -->
 <div class="tabs">
@@ -358,7 +398,10 @@
 
 <!-- Content -->
 <div class="content">
-  <div class="error-msg" id="errorMsg"></div>
+  <div class="error-msg" id="errorMsg">
+    <span id="errorText"></span>
+    <button class="error-action hidden" id="errorAction"></button>
+  </div>
 
   <!-- Zone de saisie (cachée quand onglet Historique) -->
   <div id="inputArea">
@@ -410,12 +453,16 @@
 
     <div class="result-wrap" id="resultWrap">
       <div class="divider"></div>
-      <span class="result-label">Résultat</span>
+      <div class="result-head">
+        <span class="result-label">Résultat</span>
+        <button class="result-toggle hidden" id="diffToggle"></button>
+      </div>
       <div class="result-box" id="resultBox"></div>
-      <div class="result-footer">
-        <button class="result-copy" id="copyBtn">
-          <span>📋</span><span id="copyLabel">Copier</span>
-        </button>
+      <div class="result-footer" id="resultFooter">
+        <button class="result-action" id="copyBtn"><span>📋</span><span id="copyLabel">Copier</span></button>
+        <button class="result-action primary hidden" id="replaceBtn" title="Remplacer le texte sélectionné dans la page"><span>↩</span><span>Remplacer</span></button>
+        <button class="result-action" id="speakBtn" title="Lire à voix haute"><span>🔊</span><span id="speakLabel">Écouter</span></button>
+        <button class="result-action" id="reuseBtn" title="Utiliser le résultat comme texte d'entrée"><span>↻</span><span>Réutiliser</span></button>
       </div>
     </div>
 
@@ -443,6 +490,8 @@
   </div>
 
 </div>
+
+</div><!-- /mainUi -->
 
 <script src="shared.js"></script>
 <script src="popup.js"></script>

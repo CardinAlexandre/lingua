@@ -4,8 +4,8 @@ Extension Chrome de traduction, correction et reformulation de texte propulsée 
 
 ## Fonctionnalités
 
-- **Traduction** — Traduisez vers 28 langues avec détection automatique de la langue source
-- **Correction** — Corrigez orthographe, grammaire, conjugaison et cohérence sémantique (style préservé)
+- **Traduction** — Traduisez vers 28 langues avec détection automatique de la langue source, pendant la saisie
+- **Correction** — Corrigez orthographe, grammaire, conjugaison et cohérence sémantique (style préservé), avec les modifications surlignées
 - **Reformulation** — Améliorez le style et la fluidité d'un texte sans en changer le sens (tons : Neutre, Percutant, Décontracté, Formel)
 - **Chat** — Posez n'importe quelle question à l'IA depuis le popup
 - **Bouton flottant** — Surlignez du texte sur n'importe quelle page pour faire apparaître le logo Lingua et choisir l'action
@@ -45,6 +45,10 @@ Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `backg
 3. Saisissez ou collez votre texte (ou cliquez sur ↖ pour récupérer la sélection active)
 4. Cliquez sur le bouton ou appuyez sur `Ctrl+Entrée`
 
+Si du texte est sélectionné dans la page, il est repris et traité dès l'ouverture du popup. Dans l'onglet **Traduire**, la traduction se met à jour automatiquement pendant la saisie (désactivable dans les paramètres).
+
+Sous le résultat : **Copier**, **Remplacer** (remplace la sélection d'origine dans la page), **Écouter** et **Réutiliser** (le résultat devient le texte d'entrée, par exemple pour corriger puis traduire). Pendant la génération, le bouton principal permet d'**arrêter**.
+
 Les langues choisies sont mémorisées d'une session à l'autre. En mode **Détection auto**, la langue source identifiée s'affiche sous le sélecteur.
 
 ### Depuis le bouton flottant (recommandé)
@@ -53,7 +57,9 @@ Les langues choisies sont mémorisées d'une session à l'autre. En mode **Déte
 2. Le logo Lingua apparaît au-dessus de la sélection
 3. Survolez-le pour choisir **Traduire**, **Corriger** ou **Reformuler**
 4. L'overlay s'ouvre avec le résultat en streaming directement sur la page
-5. **Accepter** remplace le texte sélectionné (y compris dans Gmail, Notion et les autres éditeurs, avec `Ctrl+Z` pour annuler)
+5. **Accepter** (ou `Entrée`) remplace le texte sélectionné, y compris dans Gmail, Notion et les autres éditeurs. Une notification permet d'annuler. `Échap` ferme l'overlay, que l'on peut déplacer par son en-tête.
+
+Le bouton flottant peut être masqué sur un site depuis son menu, ou désactivé partout dans les paramètres.
 
 ### Depuis le clic droit
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lingua — Traduction & Correction",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Traduisez, corrigez et reformulez du texte directement dans votre navigateur, propulsé par l'IA.",
   "permissions": [
     "activeTab",
