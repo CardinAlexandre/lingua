@@ -100,16 +100,11 @@ function isTextInput(el) {
 
 // ── Translation ───────────────────────────────────────────────────────────────
 
-const PAIR_VALUE = "__pair__";
+const PAIR_VALUE = LINGUA_PAIR_VALUE;
 
 async function handleInlineTranslation(originalText) {
   const rect = saveSelectionContext();
-
-  const { contextMenuLangA, contextMenuLangB } = await chrome.storage.sync.get(["contextMenuLangA", "contextMenuLangB"]);
-  const pair = [
-    linguaNormalizeLang(contextMenuLangA) || "Français",
-    linguaNormalizeLang(contextMenuLangB) || "Anglais",
-  ];
+  const pair = await linguaGetPair();
 
   buildTranslationOverlay(originalText, pair, rect);
   runTranslationStream(originalText, PAIR_VALUE, pair);
