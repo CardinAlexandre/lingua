@@ -2,20 +2,7 @@
 
 let currentTab  = "translate";
 let currentTone = "neutre";
-let isFromContext = false;
-let contextMenuLangA = "Français";
-let contextMenuLangB = "Anglais";
-
-// Noms de langues pour l'affichage de la détection automatique
-const LANG_NAMES = {
-  fr: "Français", en: "Anglais", es: "Espagnol", de: "Allemand",
-  it: "Italien",  pt: "Portugais", zh: "Chinois", ja: "Japonais",
-  ar: "Arabe",    ru: "Russe",    nl: "Néerlandais", pl: "Polonais",
-  ko: "Coréen",   sv: "Suédois",  tr: "Turc",    he: "Hébreu",
-  hi: "Hindi",    uk: "Ukrainien", da: "Danois",  fi: "Finnois",
-  no: "Norvégien", ro: "Roumain", hu: "Hongrois", cs: "Tchèque",
-  th: "Thaï",     vi: "Vietnamien", id: "Indonésien",
-};
+let currentPort = null;
 
 const inputText    = document.getElementById("inputText");
 const runBtn       = document.getElementById("runBtn");
@@ -28,40 +15,25 @@ const apiWarning   = document.getElementById("apiWarning");
 const copyBtn      = document.getElementById("copyBtn");
 const copyLabel    = document.getElementById("copyLabel");
 const detectedLang = document.getElementById("detectedLang");
+const langFromSel  = document.getElementById("langFrom");
+const langToSel    = document.getElementById("langTo");
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
-  const {
-    contextMenuLangA: langA, contextMenuLangB: langB,
-    lastLangFrom, lastLangTo, chatHistory: savedChat,
-  } = await chrome.storage.sync.get([
-    "contextMenuLangA", "contextMenuLangB", "lastLangFrom", "lastLangTo", "chatHistory",
-  ]);
+  const { lastLangFrom, lastLangTo, groqApiKey } =
+    await chrome.storage.sync.get(["lastLangFrom", "lastLangTo", "groqApiKey"]);
 
-  if (savedChat?.length) { chatHistory = savedChat; }
-
-  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
   apiWarning.classList.toggle("hidden", !!groqApiKey);
 
-  if (langA) contextMenuLangA = langA;
-  if (langB) contextMenuLangB = langB;
+  // Les anciennes versions stockaient des codes ("en") : linguaNormalizeLang les convertit
+  const from = linguaNormalizeLang(lastLangFrom) || "auto";
+  const to   = linguaNormalizeLang(lastLangTo) || "Anglais";
+  langFromSel.innerHTML = `<option value="auto">Détection auto</option>` + linguaLangOptionsHtml(from);
+  langFromSel.value = from;
+  langToSel.innerHTML = linguaLangOptionsHtml(to, { favorites: true });
 
-  // Restaurer les dernières langues choisies
-  if (lastLangFrom) document.getElementById("langFrom").value = lastLangFrom;
-  if (lastLangTo)   document.getElementById("langTo").value   = lastLangTo;
-
-  // Pré-remplissage depuis le menu contextuel
-  const params = new URLSearchParams(window.location.search);
-  isFromContext = params.get("from") === "context";
-  const contextAction = params.get("action");
-
-  if (isFromContext) {
-    const { pendingText, pendingAction } = await chrome.storage.session.get(["pendingText", "pendingAction"]);
-    if (pendingText) { inputText.value = pendingText; updateCharCount(); chrome.storage.session.remove(["pendingText", "pendingAction"]); }
-    if (pendingAction) switchTab(pendingAction === "correct" ? "correct" : pendingAction === "rewrite" ? "rewrite" : "translate");
-    run();
-  }
+  chatHistory = await loadChatHistory();
 }
 
 init();
@@ -73,6 +45,7 @@ document.querySelectorAll(".tab").forEach(tab => {
 });
 
 function switchTab(name) {
+  stopRun();
   currentTab = name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `panel-${name}`));
@@ -101,21 +74,16 @@ document.querySelectorAll(".tone-btn").forEach(btn => {
 // ── Lang swap ────────────────────────────────────────────────────────────────
 
 document.getElementById("swapLangs").addEventListener("click", () => {
-  const from = document.getElementById("langFrom");
-  const to   = document.getElementById("langTo");
-  if (from.value === "auto") return;
-  [from.value, to.value] = [to.value, from.value];
+  if (langFromSel.value === "auto") return;
+  [langFromSel.value, langToSel.value] = [langToSel.value, langFromSel.value];
   saveLangPrefs();
 });
 
-document.getElementById("langFrom").addEventListener("change", saveLangPrefs);
-document.getElementById("langTo").addEventListener("change", () => { saveLangPrefs(); hideDetectedLang(); });
+langFromSel.addEventListener("change", saveLangPrefs);
+langToSel.addEventListener("change", () => { saveLangPrefs(); hideDetectedLang(); });
 
 function saveLangPrefs() {
-  chrome.storage.sync.set({
-    lastLangFrom: document.getElementById("langFrom").value,
-    lastLangTo:   document.getElementById("langTo").value,
-  });
+  chrome.storage.sync.set({ lastLangFrom: langFromSel.value, lastLangTo: langToSel.value });
 }
 
 // ── Textarea utilities ────────────────────────────────────────────────────────
@@ -163,36 +131,47 @@ runBtn.addEventListener("click", run);
 inputText.addEventListener("keydown", e => { if (e.ctrlKey && e.key === "Enter") run(); });
 
 async function run() {
+  if (runBtn.disabled) return;
   const text = inputText.value.trim();
   if (!text) { showError("Veuillez saisir du texte."); return; }
 
-  const prompt = buildPrompt(text);
+  const tab = currentTab;
+  const messages = buildMessages(text);
+  const meta = buildMeta();
+  const isAutoDetect = tab === "translate" && langFromSel.value === "auto";
+
+  stopRun();
   setLoading(true);
   hideError();
   hideDetectedLang();
   showLoadingResult();
 
   let accumulated = "";
-  let langExtracted  = false;
-  let langPrefix     = "";
-  let isAutoDetect   = currentTab === "translate" && document.getElementById("langFrom")?.value === "auto";
+  let langExtracted = false;
+  let langPrefix    = "";
+  let truncated     = false;
 
   const port = chrome.runtime.connect({ name: "lingua-stream" });
+  currentPort = port;
 
-  port.onMessage.addListener(({ chunk, done, error }) => {
+  port.onMessage.addListener(({ chunk, done, error, truncated: t }) => {
+    if (port !== currentPort) return;
+
     if (error) {
-      setLoading(false);
+      stopRun();
       showError(error || "Erreur inconnue.");
       hideResult();
       return;
     }
+
+    if (t) truncated = true;
 
     if (chunk) {
       accumulated += chunk;
 
       // Extraction du préfixe [LANG:xx] en mode détection automatique
       if (isAutoDetect && !langExtracted) {
-        const match = accumulated.match(/^\[LANG:([a-z]{2,5})\]\n?/i);
+        const match = accumulated.match(/^\s*\[LANG:([a-z]{2,3}(?:-[a-z]{2,4})?)\]\s*/i);
         if (match) {
           langExtracted = true;
           langPrefix    = match[0];
@@ -207,75 +186,47 @@ async function run() {
     }
 
     if (done) {
-      setLoading(false);
-      const finalText = accumulated.slice(langPrefix.length).trim();
+      stopRun();
+      const finalText = linguaCleanOutput(accumulated.slice(langPrefix.length));
       showResult(finalText);
-      saveToHistory(currentTab, text, finalText, buildMeta());
+      if (truncated) showError("Résultat incomplet : le texte est trop long, essayez de le découper.");
+      linguaAddHistory({ type: tab, input: text, output: finalText, meta });
     }
   });
 
-  port.postMessage({ prompt });
+  port.postMessage({ messages });
+}
+
+function stopRun() {
+  if (currentPort) {
+    try { currentPort.disconnect(); } catch {}
+    currentPort = null;
+  }
+  setLoading(false);
 }
 
 // ── Prompt builder ────────────────────────────────────────────────────────────
 
-function buildPrompt(text) {
+function buildMessages(text) {
   if (currentTab === "translate") {
-    const langFrom = document.getElementById("langFrom");
-    const langTo   = document.getElementById("langTo");
-    const toLabel  = langTo.options[langTo.selectedIndex].text;
-
-    if (isFromContext) {
-      return `Traduis le texte suivant vers le ${contextMenuLangB} s'il est en ${contextMenuLangA}, ou vers le ${contextMenuLangA} s'il est en ${contextMenuLangB}. Retourne uniquement la traduction.\n\nTexte :\n${text}`;
-    }
-
-    if (langFrom.value === "auto") {
-      return `Détecte la langue du texte source, écris "[LANG:code]" sur la première ligne (ex: "[LANG:fr]" pour français), puis traduis vers le ${toLabel} sur la ligne suivante. Retourne uniquement le tag et la traduction, rien d'autre.\n\nTexte :\n${text}`;
-    }
-
-    const fromLabel = langFrom.options[langFrom.selectedIndex].text;
-    return `Traduis le texte suivant depuis le ${fromLabel} vers le ${toLabel}. Retourne uniquement la traduction, sans explication.\n\nTexte :\n${text}`;
+    return langFromSel.value === "auto"
+      ? linguaBuildMessages("translate", text, { to: langToSel.value, detect: true })
+      : linguaBuildMessages("translate", text, { from: langFromSel.value, to: langToSel.value });
   }
-
-  if (currentTab === "correct") {
-    return `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${text}`;
-  }
-
-  if (currentTab === "rewrite") {
-    const styleMap = {
-      neutre:       "",
-      percutant:    "Rends-le plus percutant, direct et convaincant. ",
-      decontracte:  "Adopte un ton naturel et conversationnel. ",
-      formel:       "Adopte un registre formel et soutenu. ",
-    };
-    const guide = styleMap[currentTone] || "";
-    return `Reformule le texte suivant en améliorant le style et la fluidité sans changer le sens. ${guide}Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte reformulé.\n\nTexte :\n${text}`;
-  }
-
-  return text;
+  if (currentTab === "rewrite") return linguaBuildMessages("rewrite", text, { tone: currentTone });
+  return linguaBuildMessages("correct", text);
 }
 
 function buildMeta() {
   if (currentTab === "translate") {
-    const from = document.getElementById("langFrom");
-    const to   = document.getElementById("langTo");
-    const fromLabel = from.value === "auto" ? "auto" : from.options[from.selectedIndex].text;
-    return `${fromLabel} → ${to.options[to.selectedIndex].text}`;
+    const fromLabel = langFromSel.value === "auto" ? "auto" : langFromSel.value;
+    return `${fromLabel} → ${langToSel.value}`;
   }
-  if (currentTab === "correct" || currentTab === "rewrite") {
-    const activeBtn = document.querySelector(`#panel-${currentTab} .tone-btn.active`);
-    return activeBtn?.textContent || currentTone;
-  }
-  return "";
+  if (currentTab === "rewrite") return LINGUA_TONE_LABELS[currentTone];
+  return "Correction";
 }
 
 // ── Historique ────────────────────────────────────────────────────────────────
-
-async function saveToHistory(type, input, output, meta) {
-  const { history = [] } = await chrome.storage.local.get("history");
-  const entry = { id: Date.now(), type, input: input.slice(0, 500), output: output.slice(0, 500), meta, ts: Date.now() };
-  await chrome.storage.local.set({ history: [entry, ...history].slice(0, 30) });
-}
 
 let historyEntries = [];
 
@@ -295,12 +246,12 @@ function renderHistory() {
     <div class="history-entry" data-index="${i}">
       <div class="history-meta-row">
         <span class="history-icon">${typeIcon(e.type)}</span>
-        <span class="history-meta-text">${e.meta || e.type}</span>
+        <span class="history-meta-text">${linguaEscape(e.meta || e.type)}</span>
         <span class="history-time">${formatTime(e.ts)}</span>
         <button class="history-delete" data-index="${i}" title="Supprimer">✕</button>
       </div>
-      <div class="history-input">${truncate(e.input, 80)}</div>
-      <div class="history-output">${truncate(e.output, 80)}</div>
+      <div class="history-input">${linguaEscape(truncate(e.input, 80))}</div>
+      <div class="history-output">${linguaEscape(truncate(e.output, 80))}</div>
       <button class="history-copy" data-index="${i}">Copier le résultat</button>
     </div>
   `).join("");
@@ -362,8 +313,7 @@ function truncate(str, max) {
 
 function showDetectedLang(code) {
   if (!detectedLang) return;
-  const name = LANG_NAMES[code.toLowerCase()] || code.toUpperCase();
-  detectedLang.textContent = `Détecté : ${name}`;
+  detectedLang.textContent = `Détecté : ${linguaLangNameFromCode(code)}`;
   detectedLang.classList.remove("hidden");
 }
 
@@ -432,16 +382,29 @@ chatInput.addEventListener("keydown", e => {
 });
 chatSendBtn.addEventListener("click", sendChat);
 
+const CHAT_SAVE_MAX    = 40; // messages conservés
+const CHAT_CONTEXT_MAX = 20; // messages envoyés au modèle
+
 document.getElementById("clearChatBtn").addEventListener("click", () => {
   chatHistory = [];
-  chrome.storage.sync.set({ chatHistory: [] });
+  chrome.storage.local.set({ chatHistory: [] });
   renderChatMessages();
 });
 
+// storage.sync limite chaque entrée à 8 Ko : le chat est stocké dans storage.local
+async function loadChatHistory() {
+  const { chatHistory: local } = await chrome.storage.local.get("chatHistory");
+  if (local) return local;
+  const { chatHistory: legacy } = await chrome.storage.sync.get("chatHistory");
+  if (legacy?.length) await chrome.storage.local.set({ chatHistory: legacy });
+  chrome.storage.sync.remove("chatHistory");
+  return legacy || [];
+}
+
 function saveChatHistory() {
-  // On ne garde que les messages finalisés (role user ou assistant avec contenu)
-  const toSave = chatHistory.filter(m => m.content).slice(-40);
-  chrome.storage.sync.set({ chatHistory: toSave });
+  // On ne garde que les messages finalisés, hors erreurs
+  const toSave = chatHistory.filter(m => m.content && !m.error).slice(-CHAT_SAVE_MAX);
+  chrome.storage.local.set({ chatHistory: toSave });
 }
 
 function renderChatMessages() {
@@ -455,7 +418,7 @@ function renderChatMessages() {
     const bubbleClass = isEmpty ? "chat-bubble chat-bubble-loading" : "chat-bubble";
     const inner = isEmpty
       ? `<span class="spinner"></span><span>Génération en cours…</span>`
-      : escapeHtml(msg.content);
+      : linguaEscape(msg.content);
     const copyBtn = (!isEmpty && msg.role === "assistant")
       ? `<button class="chat-copy-btn" data-index="${i}" title="Copier">📋</button>`
       : "";
@@ -475,10 +438,6 @@ function renderChatMessages() {
   container.scrollTop = container.scrollHeight;
 }
 
-function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 async function sendChat() {
   const text = chatInput.value.trim();
   if (!text || chatStreaming) return;
@@ -490,7 +449,7 @@ async function sendChat() {
   chatHistory.push({ role: "user", content: text });
   const messagesForAPI = [
     { role: "system", content: "Tu es un assistant IA intégré à l'extension Lingua. Réponds de manière concise et claire." },
-    ...chatHistory,
+    ...chatHistory.filter(m => !m.error).slice(-CHAT_CONTEXT_MAX).map(({ role, content }) => ({ role, content })),
   ];
   chatHistory.push({ role: "assistant", content: "" });
   renderChatMessages();
@@ -500,7 +459,7 @@ async function sendChat() {
 
   port.onMessage.addListener(({ chunk, done, error }) => {
     if (error) {
-      chatHistory[chatHistory.length - 1].content = "⚠ " + error;
+      Object.assign(chatHistory[chatHistory.length - 1], { content: "⚠ " + error, error: true });
       renderChatMessages();
       chatStreaming = false;
       chatSendBtn.disabled = false;

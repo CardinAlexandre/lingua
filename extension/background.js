@@ -40,7 +40,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!type) return;
 
   chrome.tabs.sendMessage(tab.id, { type, text: info.selectionText }).catch(() => {
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] })
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["shared.js", "content.js"] })
       .then(() => chrome.tabs.sendMessage(tab.id, { type, text: info.selectionText }))
       .catch(() => {});
   });
@@ -51,40 +51,48 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "lingua-stream") return;
 
-  port.onMessage.addListener(async ({ prompt, messages, noCache }) => {
-    const cacheKey = !noCache && prompt ? prompt : null;
+  // Popup fermé ou overlay retiré : on coupe la requête pour ne pas consommer de tokens
+  const controller = new AbortController();
+  port.onDisconnect.addListener(() => controller.abort());
+
+  const send = (msg) => { try { port.postMessage(msg); } catch {} };
+
+  port.onMessage.addListener(async ({ messages, noCache }) => {
+    const cacheKey = noCache ? null : JSON.stringify(messages);
 
     if (cacheKey) {
       const cached = responseCache.get(cacheKey);
       if (cached) {
-        try { port.postMessage({ chunk: cached }); port.postMessage({ done: true }); } catch {}
+        send({ chunk: cached });
+        send({ done: true });
         return;
       }
     }
 
-    const msgs = messages || [{ role: "user", content: prompt }];
     let fullText = "";
     const onChunk = (chunk) => {
       fullText += chunk;
-      try { port.postMessage({ chunk }); } catch {}
+      send({ chunk });
     };
 
     try {
-      await streamGroq(msgs, onChunk);
-      if (cacheKey) {
+      const { truncated } = await streamGroq(messages, onChunk, controller.signal);
+      if (truncated) {
+        send({ truncated: true });
+      } else if (cacheKey) {
         responseCache.set(cacheKey, fullText);
         if (responseCache.size > 50) responseCache.delete(responseCache.keys().next().value);
       }
-      try { port.postMessage({ done: true }); } catch {}
+      send({ done: true });
     } catch (err) {
-      try { port.postMessage({ error: err.message }); } catch {}
+      if (err.name !== "AbortError") send({ error: err.message });
     }
   });
 });
 
 // ── Groq streaming ─────────────────────────────────────────────────────────────
 
-async function streamGroq(messages, onChunk) {
+async function streamGroq(messages, onChunk, signal) {
   const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
   if (!groqApiKey) throw new Error("Aucune clé API configurée. Ouvrez les paramètres pour en ajouter une.");
 
@@ -98,7 +106,8 @@ async function streamGroq(messages, onChunk) {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${groqApiKey}`
       },
-      body: JSON.stringify(buildBody(model, messages))
+      body: JSON.stringify(buildBody(model, messages)),
+      signal
     });
 
     if (!res.ok) {
@@ -119,18 +128,23 @@ async function streamGroq(messages, onChunk) {
       throw lastError;
     }
 
+    let truncated = false;
     await consumeSSE(res, (data) => {
       if (data === "[DONE]") return;
-      try { const c = JSON.parse(data).choices?.[0]?.delta?.content; if (c) onChunk(c); } catch {}
+      try {
+        const choice = JSON.parse(data).choices?.[0];
+        if (choice?.delta?.content) onChunk(choice.delta.content);
+        if (choice?.finish_reason === "length") truncated = true;
+      } catch {}
     });
-    return;
+    return { truncated };
   }
 
   throw lastError || new Error("Aucun modèle Groq disponible pour le moment.");
 }
 
 function buildBody(model, messages) {
-  const body = { model, max_tokens: 2048, stream: true, messages };
+  const body = { model, max_tokens: 4096, stream: true, messages };
   // Les modèles GPT-OSS raisonnent avant de répondre : effort réduit pour garder la vitesse
   if (model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
   return body;

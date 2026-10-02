@@ -8,10 +8,13 @@ const saveBtn     = document.getElementById("saveBtn");
 const resetBtn    = document.getElementById("resetBtn");
 const statusMsg   = document.getElementById("statusMsg");
 
+langAInput.innerHTML = linguaLangOptionsHtml("Français");
+langBInput.innerHTML = linguaLangOptionsHtml("Anglais");
+
 chrome.storage.sync.get(["contextMenuLangA", "contextMenuLangB", "groqApiKey"], (data) => {
-  if (data.contextMenuLangA) langAInput.value = data.contextMenuLangA;
-  if (data.contextMenuLangB) langBInput.value = data.contextMenuLangB;
-  if (data.groqApiKey)       apiKeyInput.value = data.groqApiKey;
+  langAInput.value  = linguaNormalizeLang(data.contextMenuLangA) || "Français";
+  langBInput.value  = linguaNormalizeLang(data.contextMenuLangB) || "Anglais";
+  if (data.groqApiKey) apiKeyInput.value = data.groqApiKey;
 });
 
 toggleKey.addEventListener("click", () => {
@@ -24,6 +27,10 @@ saveBtn.addEventListener("click", async () => {
   const key = apiKeyInput.value.trim();
   if (!key) {
     showStatus("⚠ Clé API manquante.", "error");
+    return;
+  }
+  if (langAInput.value === langBInput.value) {
+    showStatus("⚠ Choisissez deux langues différentes.", "error");
     return;
   }
   await chrome.storage.sync.set({
