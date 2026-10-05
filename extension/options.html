@@ -175,6 +175,53 @@
     }
 
     .info-box strong { color: var(--text); }
+
+    .key-row { display: flex; gap: 8px; }
+    .key-row > div { flex: 1; }
+    .secondary-btn {
+      flex-shrink: 0; padding: 0 14px; background: transparent; border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text-muted); font-family: inherit; font-size: 13px;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .secondary-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .secondary-btn:disabled { opacity: 0.5; cursor: wait; }
+    .key-status { font-size: 12px; margin-top: 6px; min-height: 18px; }
+    .key-status.success { color: var(--green); }
+    .key-status.error   { color: var(--red); }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 12px 0; border-bottom: 1px solid var(--border);
+    }
+    .toggle-row:last-of-type { border-bottom: none; }
+    .toggle-text strong { display: block; font-size: 13.5px; font-weight: 500; }
+    .toggle-text span { font-size: 12px; color: var(--text-muted); }
+    .switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 22px; cursor: pointer; transition: background 0.15s;
+    }
+    .slider::before {
+      content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+      background: var(--text-muted); border-radius: 50%; transition: transform 0.15s, background 0.15s;
+    }
+    .switch input:checked + .slider { background: var(--accent-dim); border-color: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
+    .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .site-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .site-list li {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 8px 7px 12px; font-size: 13px;
+    }
+    .site-list button {
+      background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; padding: 2px 6px;
+    }
+    .site-list button:hover { color: var(--accent); }
+    .site-empty { font-size: 12px; color: var(--text-sub); margin-top: 8px; }
+    .saved-hint { font-size: 11.5px; color: var(--green); min-height: 16px; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -195,6 +242,7 @@
 
   <div class="field">
     <label for="apiKeyInput">Votre clé API</label>
+    <div class="key-row">
     <div style="position:relative;">
       <input type="password" id="apiKeyInput" placeholder="gsk_••••••••••••••••••••••••••••••••"
         style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);
@@ -205,18 +253,21 @@
                background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:15px;padding:0;"
         title="Afficher / masquer">👁</button>
     </div>
-    <p style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">
-      La clé est stockée localement dans votre navigateur, jamais envoyée ailleurs.
+    <button class="secondary-btn" id="testKeyBtn" type="button">Tester</button>
+    </div>
+    <div class="key-status" id="keyStatus"></div>
+    <p style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+      La clé est stockée dans votre navigateur et n'est envoyée qu'à l'API Groq.
     </p>
   </div>
 
   <div class="divider"></div>
 
-  <p class="section-title">Menu contextuel — Traduction rapide</p>
+  <p class="section-title">Traduction automatique</p>
 
   <div class="info-box">
-    Quand vous faites un <strong>clic droit → Traduire</strong>, Lingua détecte automatiquement la langue du texte sélectionné et le traduit dans l'autre langue de la paire ci-dessous.<br/><br/>
-    <strong>Exemple :</strong> si la paire est Français / Anglais, un texte en français sera traduit en anglais, et inversement.
+    En mode <strong>Auto</strong> (popup, clic droit et bouton flottant), Lingua détecte la langue du texte : un texte en langue A est traduit en langue B, tout autre texte est traduit en langue A.<br/><br/>
+    <strong>Exemple :</strong> avec Français / Anglais, un texte en français est traduit en anglais, un texte en anglais ou en espagnol est traduit en français.
   </div>
 
   <div class="field">
@@ -224,33 +275,41 @@
     <div class="lang-pair">
       <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
         <span style="font-size:11px;color:var(--text-muted);">Langue A</span>
-        <select id="langAInput">
-          <option value="Français">Français</option>
-          <option value="Anglais">Anglais</option>
-          <option value="Espagnol">Espagnol</option>
-          <option value="Allemand">Allemand</option>
-          <option value="Italien">Italien</option>
-          <option value="Portugais">Portugais</option>
-          <option value="Néerlandais">Néerlandais</option>
-          <option value="Russe">Russe</option>
-        </select>
+        <select id="langAInput"></select>
       </div>
       <span class="lang-separator" style="margin-top:18px;">⇄</span>
       <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
         <span style="font-size:11px;color:var(--text-muted);">Langue B</span>
-        <select id="langBInput">
-          <option value="Anglais">Anglais</option>
-          <option value="Français">Français</option>
-          <option value="Espagnol">Espagnol</option>
-          <option value="Allemand">Allemand</option>
-          <option value="Italien">Italien</option>
-          <option value="Portugais">Portugais</option>
-          <option value="Néerlandais">Néerlandais</option>
-          <option value="Russe">Russe</option>
-        </select>
+        <select id="langBInput"></select>
       </div>
     </div>
   </div>
+
+  <div class="divider"></div>
+
+  <p class="section-title">Comportement</p>
+
+  <div class="toggle-row">
+    <div class="toggle-text">
+      <strong>Bouton flottant</strong>
+      <span>Affiche le logo Lingua au-dessus du texte sélectionné sur les pages.</span>
+    </div>
+    <label class="switch"><input type="checkbox" id="floatingToggle" /><span class="slider"></span></label>
+  </div>
+  <div class="toggle-row">
+    <div class="toggle-text">
+      <strong>Traduction pendant la saisie</strong>
+      <span>Dans le popup, traduit automatiquement après une courte pause de frappe.</span>
+    </div>
+    <label class="switch"><input type="checkbox" id="liveToggle" /><span class="slider"></span></label>
+  </div>
+
+  <div class="field" style="margin-top:16px;margin-bottom:0;">
+    <label>Sites où le bouton flottant est masqué</label>
+    <ul class="site-list" id="siteList"></ul>
+    <p class="site-empty" id="siteEmpty">Aucun site. Utilisez « Masquer sur ce site » dans le menu du bouton flottant.</p>
+  </div>
+  <div class="saved-hint" id="savedHint"></div>
 
   <div class="divider"></div>
 
@@ -261,6 +320,7 @@
   </div>
 </div>
 
+<script src="shared.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

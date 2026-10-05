@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Lingua — Traduction & Correction",
-  "version": "1.0.0",
-  "description": "Traduisez et corrigez du texte directement dans votre navigateur, propulsé par l'IA.",
+  "version": "1.2.0",
+  "description": "Traduisez, corrigez et reformulez du texte directement dans votre navigateur, propulsé par l'IA.",
   "permissions": [
     "activeTab",
     "storage",
@@ -10,12 +10,7 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://api.groq.com/*",
-    "https://generativelanguage.googleapis.com/*",
-    "https://api.mistral.ai/*",
-    "https://api.openai.com/*",
-    "http://localhost/*",
-    "https://*/*"
+    "https://api.groq.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -34,8 +29,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"]
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "shared.js",
+        "content.js"
+      ]
     }
   ],
   "icons": {
@@ -45,8 +45,14 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["icons/icon16.png", "icons/icon48.png", "icons/icon128.png"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "icons/icon16.png",
+        "icons/icon48.png",
+        "icons/icon128.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

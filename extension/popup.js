@@ -1,70 +1,143 @@
 // popup.js
 
+const MAX_INPUT     = 4000;
+const LIVE_DELAY_MS = 700; // délai après la dernière frappe avant la traduction automatique
+
 let currentTab  = "translate";
 let currentTone = "neutre";
-let isFromContext = false;
-let contextMenuLangA = "Français";
-let contextMenuLangB = "Anglais";
+let langPair    = ["Français", "Anglais"];
+let settings    = { ...LINGUA_SETTINGS_DEFAULTS };
 
-// Noms de langues pour l'affichage de la détection automatique
-const LANG_NAMES = {
-  fr: "Français", en: "Anglais", es: "Espagnol", de: "Allemand",
-  it: "Italien",  pt: "Portugais", zh: "Chinois", ja: "Japonais",
-  ar: "Arabe",    ru: "Russe",    nl: "Néerlandais", pl: "Polonais",
-  ko: "Coréen",   sv: "Suédois",  tr: "Turc",    he: "Hébreu",
-  hi: "Hindi",    uk: "Ukrainien", da: "Danois",  fi: "Finnois",
-  no: "Norvégien", ro: "Roumain", hu: "Hongrois", cs: "Tchèque",
-  th: "Thaï",     vi: "Vietnamien", id: "Indonésien",
-};
+let activeRun      = null; // { port, finish } — traitement en cours
+let lastRunKey     = null; // évite de relancer la même traduction automatique
+let lastResult     = null; // { text, tab, input, langCode, diffHtml }
+let liveHistory    = null; // { id, input } — entrée d'historique mise à jour pendant la saisie
+let liveTimer      = null;
+let selectionTabId = null; // onglet d'où vient le texte, pour « Remplacer dans la page »
+let showDiff       = true;
 
 const inputText    = document.getElementById("inputText");
 const runBtn       = document.getElementById("runBtn");
+const runBtnIcon   = document.getElementById("runBtnIcon");
 const runBtnLabel  = document.getElementById("runBtnLabel");
 const resultWrap   = document.getElementById("resultWrap");
 const resultBox    = document.getElementById("resultBox");
+const resultFooter = document.getElementById("resultFooter");
+const diffToggle   = document.getElementById("diffToggle");
 const errorMsg     = document.getElementById("errorMsg");
+const errorText    = document.getElementById("errorText");
+const errorAction  = document.getElementById("errorAction");
 const charCount    = document.getElementById("charCount");
-const apiWarning   = document.getElementById("apiWarning");
 const copyBtn      = document.getElementById("copyBtn");
 const copyLabel    = document.getElementById("copyLabel");
+const replaceBtn   = document.getElementById("replaceBtn");
+const speakBtn     = document.getElementById("speakBtn");
+const speakLabel   = document.getElementById("speakLabel");
+const reuseBtn     = document.getElementById("reuseBtn");
 const detectedLang = document.getElementById("detectedLang");
+const langFromSel  = document.getElementById("langFrom");
+const langToSel    = document.getElementById("langTo");
+
+const RUN_LABELS = { translate: "Traduire", correct: "Corriger", rewrite: "Reformuler" };
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
-  const {
-    contextMenuLangA: langA, contextMenuLangB: langB,
-    lastLangFrom, lastLangTo, chatHistory: savedChat,
-  } = await chrome.storage.sync.get([
-    "contextMenuLangA", "contextMenuLangB", "lastLangFrom", "lastLangTo", "chatHistory",
-  ]);
+  const { translateFrom, translateTo, groqApiKey } =
+    await chrome.storage.sync.get(["translateFrom", "translateTo", "groqApiKey"]);
 
-  if (savedChat?.length) { chatHistory = savedChat; }
+  settings = await linguaGetSettings();
+  langPair = await linguaGetPair();
 
-  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
-  apiWarning.classList.toggle("hidden", !!groqApiKey);
+  // Par défaut : détection auto + paire de langues (A → B, tout le reste → A)
+  const from = linguaNormalizeLang(translateFrom) || "auto";
+  const to   = translateTo === LINGUA_PAIR_VALUE ? LINGUA_PAIR_VALUE : linguaNormalizeLang(translateTo) || LINGUA_PAIR_VALUE;
+  langFromSel.innerHTML = `<option value="auto">Détection auto</option>` + linguaLangOptionsHtml(from);
+  langFromSel.value = from;
+  langToSel.innerHTML =
+    `<option value="${LINGUA_PAIR_VALUE}">Auto (${linguaEscape(langPair[0])} ⇄ ${linguaEscape(langPair[1])})</option>` +
+    linguaLangOptionsHtml(to, { favorites: true });
+  langToSel.value = to;
 
-  if (langA) contextMenuLangA = langA;
-  if (langB) contextMenuLangB = langB;
+  chatHistory = await loadChatHistory();
 
-  // Restaurer les dernières langues choisies
-  if (lastLangFrom) document.getElementById("langFrom").value = lastLangFrom;
-  if (lastLangTo)   document.getElementById("langTo").value   = lastLangTo;
-
-  // Pré-remplissage depuis le menu contextuel
-  const params = new URLSearchParams(window.location.search);
-  isFromContext = params.get("from") === "context";
-  const contextAction = params.get("action");
-
-  if (isFromContext) {
-    const { pendingText, pendingAction } = await chrome.storage.session.get(["pendingText", "pendingAction"]);
-    if (pendingText) { inputText.value = pendingText; updateCharCount(); chrome.storage.session.remove(["pendingText", "pendingAction"]); }
-    if (pendingAction) switchTab(pendingAction === "correct" ? "correct" : pendingAction === "rewrite" ? "rewrite" : "translate");
-    run();
+  if (!groqApiKey) {
+    showOnboarding();
+    return;
   }
+  await loadPageSelection();
 }
 
 init();
+
+// ── Premier lancement ─────────────────────────────────────────────────────────
+
+const onboarding       = document.getElementById("onboarding");
+const onboardingKey    = document.getElementById("onboardingKey");
+const onboardingSave   = document.getElementById("onboardingSave");
+const onboardingStatus = document.getElementById("onboardingStatus");
+
+function showOnboarding() {
+  onboarding.classList.remove("hidden");
+  document.getElementById("mainUi").classList.add("hidden");
+  onboardingKey.focus();
+}
+
+onboardingKey.addEventListener("keydown", (e) => { if (e.key === "Enter") saveOnboardingKey(); });
+onboardingSave.addEventListener("click", saveOnboardingKey);
+
+async function saveOnboardingKey() {
+  const key = onboardingKey.value.trim();
+  if (!key) { setOnboardingStatus("Collez votre clé API.", "error"); return; }
+
+  onboardingSave.disabled = true;
+  setOnboardingStatus("Vérification de la clé…", "");
+  const result = await chrome.runtime.sendMessage({ type: "TEST_KEY", key });
+  onboardingSave.disabled = false;
+
+  if (!result?.ok) { setOnboardingStatus(result?.error || "Clé invalide.", "error"); return; }
+
+  await chrome.storage.sync.set({ groqApiKey: key });
+  setOnboardingStatus("✓ Clé enregistrée.", "success");
+  setTimeout(async () => {
+    onboarding.classList.add("hidden");
+    document.getElementById("mainUi").classList.remove("hidden");
+    inputText.focus();
+    await loadPageSelection();
+  }, 600);
+}
+
+function setOnboardingStatus(msg, type) {
+  onboardingStatus.textContent = msg;
+  onboardingStatus.className = `onboarding-status ${type}`;
+}
+
+// ── Sélection de la page ──────────────────────────────────────────────────────
+
+async function getPageSelection() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return null;
+    const response = await chrome.tabs.sendMessage(tab.id, { type: "GET_SELECTION" });
+    return response?.text ? { text: response.text, tabId: tab.id } : null;
+  } catch {
+    return null; // page sans content script (chrome://, Web Store…)
+  }
+}
+
+// À l'ouverture : le texte sélectionné dans la page est repris et traité directement
+async function loadPageSelection() {
+  const sel = await getPageSelection();
+  if (!sel || inputText.value.trim()) { inputText.focus(); return; }
+  setInputText(sel.text);
+  selectionTabId = sel.tabId;
+  run();
+}
+
+function setInputText(text) {
+  inputText.value = text.slice(0, MAX_INPUT);
+  updateCharCount();
+}
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 
@@ -73,17 +146,20 @@ document.querySelectorAll(".tab").forEach(tab => {
 });
 
 function switchTab(name) {
+  stopRun();
+  clearTimeout(liveTimer);
+  lastRunKey = null;
   currentTab = name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `panel-${name}`));
 
   const hiddenInput = name === "history" || name === "chat";
   document.getElementById("inputArea").style.display = hiddenInput ? "none" : "";
-  if (name === "history") { loadHistoryPanel(); hideError(); }
-  if (name === "chat") { hideError(); renderChatMessages(); }
+  if (name === "history") loadHistoryPanel();
+  if (name === "chat") renderChatMessages();
 
-  const labels = { translate: "Traduire", correct: "Corriger", rewrite: "Reformuler" };
-  runBtnLabel.textContent = labels[name] || "Traduire";
+  runBtnLabel.textContent = RUN_LABELS[name] || "Traduire";
+  hideError();
   hideResult();
   hideDetectedLang();
 }
@@ -98,184 +174,249 @@ document.querySelectorAll(".tone-btn").forEach(btn => {
   });
 });
 
-// ── Lang swap ────────────────────────────────────────────────────────────────
+// ── Langues ──────────────────────────────────────────────────────────────────
 
 document.getElementById("swapLangs").addEventListener("click", () => {
-  const from = document.getElementById("langFrom");
-  const to   = document.getElementById("langTo");
-  if (from.value === "auto") return;
-  [from.value, to.value] = [to.value, from.value];
-  saveLangPrefs();
+  if (langFromSel.value === "auto" || langToSel.value === LINGUA_PAIR_VALUE) return;
+  [langFromSel.value, langToSel.value] = [langToSel.value, langFromSel.value];
+  onLangChange();
 });
 
-document.getElementById("langFrom").addEventListener("change", saveLangPrefs);
-document.getElementById("langTo").addEventListener("change", () => { saveLangPrefs(); hideDetectedLang(); });
+langFromSel.addEventListener("change", onLangChange);
+langToSel.addEventListener("change", onLangChange);
 
-function saveLangPrefs() {
-  chrome.storage.sync.set({
-    lastLangFrom: document.getElementById("langFrom").value,
-    lastLangTo:   document.getElementById("langTo").value,
-  });
+function onLangChange() {
+  chrome.storage.sync.set({ translateFrom: langFromSel.value, translateTo: langToSel.value });
+  hideDetectedLang();
+  scheduleLive(0);
 }
 
-// ── Textarea utilities ────────────────────────────────────────────────────────
+// ── Textarea ─────────────────────────────────────────────────────────────────
 
-inputText.addEventListener("input", updateCharCount);
+inputText.addEventListener("input", () => {
+  updateCharCount();
+  scheduleLive();
+});
 
 function updateCharCount() {
   const len = inputText.value.length;
-  charCount.textContent = `${len} / 4000`;
+  charCount.textContent = `${len} / ${MAX_INPUT}`;
   charCount.className = "char-count" + (len > 3800 ? " danger" : len > 3000 ? " warn" : "");
 }
 
+// Traduction pendant la saisie
+function scheduleLive(delay = LIVE_DELAY_MS) {
+  clearTimeout(liveTimer);
+  if (currentTab !== "translate" || !settings.liveTranslate) return;
+  if (!inputText.value.trim()) {
+    stopRun();
+    hideResult();
+    hideDetectedLang();
+    lastRunKey = null;
+    return;
+  }
+  liveTimer = setTimeout(() => run({ live: true }), delay);
+}
+
 document.getElementById("clearBtn").addEventListener("click", () => {
-  inputText.value = "";
-  updateCharCount();
+  stopRun();
+  setInputText("");
+  selectionTabId = null;
+  liveHistory = null;
+  lastRunKey = null;
   hideResult();
+  hideError();
+  hideDetectedLang();
+  inputText.focus();
 });
 
 document.getElementById("pasteBtn").addEventListener("click", async () => {
   try {
-    const text = await navigator.clipboard.readText();
-    inputText.value = text.slice(0, 4000);
-    updateCharCount();
+    setInputText(await navigator.clipboard.readText());
+    selectionTabId = null;
+    scheduleLive(0);
   } catch {}
 });
 
 document.getElementById("getSelBtn").addEventListener("click", async () => {
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) return;
-    const response = await chrome.tabs.sendMessage(tab.id, { type: "GET_SELECTION" });
-    if (response?.text) { inputText.value = response.text.slice(0, 4000); updateCharCount(); }
-  } catch {}
+  const sel = await getPageSelection();
+  if (!sel) { showError("Aucun texte sélectionné dans la page."); return; }
+  setInputText(sel.text);
+  selectionTabId = sel.tabId;
+  hideError();
+  scheduleLive(0);
 });
 
 // ── Settings / Stats ─────────────────────────────────────────────────────────
 
 document.getElementById("settingsBtn").addEventListener("click", () => chrome.runtime.openOptionsPage());
 document.getElementById("statsBtn").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("stats.html") }));
-apiWarning.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 // ── Run ───────────────────────────────────────────────────────────────────────
 
-runBtn.addEventListener("click", run);
-inputText.addEventListener("keydown", e => { if (e.ctrlKey && e.key === "Enter") run(); });
+runBtn.addEventListener("click", () => run());
+inputText.addEventListener("keydown", e => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); run(); } });
 
-async function run() {
+async function run({ live = false } = {}) {
+  // Pendant un traitement, le bouton sert à l'arrêter
+  if (activeRun && !live) {
+    const stopped = activeRun;
+    stopRun();
+    stopped.finish({ stopped: true });
+    return;
+  }
+
   const text = inputText.value.trim();
-  if (!text) { showError("Veuillez saisir du texte."); return; }
+  if (!text) { if (!live) showError("Veuillez saisir du texte."); return; }
 
-  const prompt = buildPrompt(text);
+  const tab = currentTab;
+  const messages = buildMessages(text);
+  const runKey = JSON.stringify(messages);
+  if (live && runKey === lastRunKey) return;
+  lastRunKey = runKey;
+
+  const isAutoDetect = tab === "translate" && langFromSel.value === "auto";
+  const usePair = tab === "translate" && langToSel.value === LINGUA_PAIR_VALUE;
+
+  stopRun();
+  clearTimeout(liveTimer);
   setLoading(true);
   hideError();
   hideDetectedLang();
-  showLoadingResult();
+  showLoadingResult(live);
 
-  let accumulated = "";
-  let langExtracted  = false;
-  let langPrefix     = "";
-  let isAutoDetect   = currentTab === "translate" && document.getElementById("langFrom")?.value === "auto";
-
+  const state = { accumulated: "", code: null, truncated: false };
   const port = chrome.runtime.connect({ name: "lingua-stream" });
 
-  port.onMessage.addListener(({ chunk, done, error }) => {
+  const parse = () => isAutoDetect ? linguaParseLangTag(state.accumulated) : { text: state.accumulated, code: null };
+
+  const finish = ({ stopped = false } = {}) => {
+    const finalText = linguaCleanOutput(parse().text);
+    if (!finalText) { hideResult(); return; }
+
+    const target = translationTarget(state.code);
+    lastResult = { text: finalText, tab, input: text, langCode: target ? linguaLangCode(target) : null, diffHtml: null };
+
+    if (tab === "correct") {
+      if (linguaSameText(finalText, text)) {
+        showInfoResult("✓ Aucune faute détectée.");
+        return;
+      }
+      lastResult.diffHtml = linguaDiffHtml(text, finalText);
+    }
+    showResult();
+
+    if (state.truncated) showError("Résultat incomplet : le texte est trop long, essayez de le découper.");
+    if (stopped) return;
+    saveHistory(tab, text, finalText, buildMeta(state.code, target));
+  };
+
+  activeRun = { port, finish };
+
+  port.onMessage.addListener(({ chunk, done, error, errorCode, truncated }) => {
+    if (activeRun?.port !== port) return;
+
     if (error) {
-      setLoading(false);
-      showError(error || "Erreur inconnue.");
+      stopRun();
+      lastRunKey = null; // permet de relancer la même requête
       hideResult();
+      showError(error, errorCode);
       return;
     }
 
+    if (truncated) state.truncated = true;
+
     if (chunk) {
-      accumulated += chunk;
-
-      // Extraction du préfixe [LANG:xx] en mode détection automatique
-      if (isAutoDetect && !langExtracted) {
-        const match = accumulated.match(/^\[LANG:([a-z]{2,5})\]\n?/i);
-        if (match) {
-          langExtracted = true;
-          langPrefix    = match[0];
-          showDetectedLang(match[1]);
-        } else if (accumulated.length > 25 || accumulated.includes("\n")) {
-          langExtracted = true; // pas de préfixe, on affiche tout
-        }
+      state.accumulated += chunk;
+      const parsed = parse();
+      if (parsed.code && !state.code) {
+        state.code = parsed.code;
+        showDetectedLang(parsed.code, usePair);
       }
-
-      const displayText = accumulated.slice(langPrefix.length);
-      if (displayText) updateStreamResult(displayText);
+      if (parsed.text) updateStreamResult(parsed.text);
     }
 
     if (done) {
-      setLoading(false);
-      const finalText = accumulated.slice(langPrefix.length).trim();
-      showResult(finalText);
-      saveToHistory(currentTab, text, finalText, buildMeta());
+      stopRun();
+      finish();
     }
   });
 
-  port.postMessage({ prompt });
+  port.postMessage({ messages });
+}
+
+function stopRun() {
+  if (activeRun) {
+    try { activeRun.port.disconnect(); } catch {}
+    activeRun = null;
+  }
+  setLoading(false);
+}
+
+// Une saisie qui se poursuit met à jour la même entrée d'historique au lieu d'en créer une par frappe
+async function saveHistory(tab, input, output, meta) {
+  const continues = tab === "translate" && liveHistory &&
+    input.slice(0, 15) === liveHistory.input.slice(0, 15);
+  const id = await linguaAddHistory({ type: tab, input, output, meta, replaceId: continues ? liveHistory.id : null });
+  liveHistory = tab === "translate" ? { id, input } : null;
+}
+
+// ── Language detection ────────────────────────────────────────────────────────
+
+function detectInputLanguage(text) {
+  return new Promise(resolve => {
+    chrome.i18n.detectLanguage(text, result => {
+      const code = result?.languages?.[0]?.language;
+      const names = {
+        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
+        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
+        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
+      };
+      resolve(names[code] || null);
+    });
+  });
 }
 
 // ── Prompt builder ────────────────────────────────────────────────────────────
 
-function buildPrompt(text) {
+function buildMessages(text) {
   if (currentTab === "translate") {
-    const langFrom = document.getElementById("langFrom");
-    const langTo   = document.getElementById("langTo");
-    const toLabel  = langTo.options[langTo.selectedIndex].text;
-
-    if (isFromContext) {
-      return `Traduis le texte suivant vers le ${contextMenuLangB} s'il est en ${contextMenuLangA}, ou vers le ${contextMenuLangA} s'il est en ${contextMenuLangB}. Retourne uniquement la traduction.\n\nTexte :\n${text}`;
+    const from = langFromSel.value === "auto" ? null : langFromSel.value;
+    if (langToSel.value === LINGUA_PAIR_VALUE) {
+      // Langue source connue : la cible se déduit directement de la paire
+      return from
+        ? linguaBuildMessages("translate", text, { from, to: linguaPairTarget(langPair, from) })
+        : linguaBuildMessages("translate", text, { pair: langPair, detect: true });
     }
-
-    if (langFrom.value === "auto") {
-      return `Détecte la langue du texte source, écris "[LANG:code]" sur la première ligne (ex: "[LANG:fr]" pour français), puis traduis vers le ${toLabel} sur la ligne suivante. Retourne uniquement le tag et la traduction, rien d'autre.\n\nTexte :\n${text}`;
-    }
-
-    const fromLabel = langFrom.options[langFrom.selectedIndex].text;
-    return `Traduis le texte suivant depuis le ${fromLabel} vers le ${toLabel}. Retourne uniquement la traduction, sans explication.\n\nTexte :\n${text}`;
+    return from
+      ? linguaBuildMessages("translate", text, { from, to: langToSel.value })
+      : linguaBuildMessages("translate", text, { to: langToSel.value, detect: true });
   }
-
-  if (currentTab === "correct") {
-    return `Corrige le texte suivant : orthographe, grammaire, conjugaison, accords et cohérence sémantique. Ne reformule pas les phrases, ne change pas le style ni le vocabulaire intentionnel de l'auteur. Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte corrigé, sans explication.\n\nTexte :\n${text}`;
-  }
-
-  if (currentTab === "rewrite") {
-    const styleMap = {
-      neutre:       "",
-      percutant:    "Rends-le plus percutant, direct et convaincant. ",
-      decontracte:  "Adopte un ton naturel et conversationnel. ",
-      formel:       "Adopte un registre formel et soutenu. ",
-    };
-    const guide = styleMap[currentTone] || "";
-    return `Reformule le texte suivant en améliorant le style et la fluidité sans changer le sens. ${guide}Réponds obligatoirement dans la même langue que le texte fourni. Retourne uniquement le texte reformulé.\n\nTexte :\n${text}`;
-  }
-
-  return text;
+  if (currentTab === "rewrite") return linguaBuildMessages("rewrite", text, { tone: currentTone });
+  return linguaBuildMessages("correct", text);
 }
 
-function buildMeta() {
+// Langue cible de la traduction (connue après détection en mode paire)
+function translationTarget(detectedCode) {
+  if (currentTab !== "translate") return null;
+  const from = langFromSel.value === "auto" ? null : langFromSel.value;
+  if (langToSel.value !== LINGUA_PAIR_VALUE) return langToSel.value;
+  if (from) return linguaPairTarget(langPair, from);
+  return detectedCode ? linguaPairTarget(langPair, detectedCode) : null;
+}
+
+function buildMeta(detectedCode, target) {
   if (currentTab === "translate") {
-    const from = document.getElementById("langFrom");
-    const to   = document.getElementById("langTo");
-    const fromLabel = from.value === "auto" ? "auto" : from.options[from.selectedIndex].text;
-    return `${fromLabel} → ${to.options[to.selectedIndex].text}`;
+    const from = langFromSel.value === "auto"
+      ? (detectedCode ? linguaLangNameFromCode(detectedCode) : "auto")
+      : langFromSel.value;
+    return target ? `${from} → ${target}` : `${langPair[0]} ⇄ ${langPair[1]}`;
   }
-  if (currentTab === "correct" || currentTab === "rewrite") {
-    const activeBtn = document.querySelector(`#panel-${currentTab} .tone-btn.active`);
-    return activeBtn?.textContent || currentTone;
-  }
-  return "";
+  if (currentTab === "rewrite") return LINGUA_TONE_LABELS[currentTone];
+  return "Correction";
 }
 
 // ── Historique ────────────────────────────────────────────────────────────────
-
-async function saveToHistory(type, input, output, meta) {
-  const { history = [] } = await chrome.storage.local.get("history");
-  const entry = { id: Date.now(), type, input: input.slice(0, 500), output: output.slice(0, 500), meta, ts: Date.now() };
-  await chrome.storage.local.set({ history: [entry, ...history].slice(0, 30) });
-}
 
 let historyEntries = [];
 
@@ -295,12 +436,12 @@ function renderHistory() {
     <div class="history-entry" data-index="${i}">
       <div class="history-meta-row">
         <span class="history-icon">${typeIcon(e.type)}</span>
-        <span class="history-meta-text">${e.meta || e.type}</span>
+        <span class="history-meta-text">${linguaEscape(e.meta || e.type)}</span>
         <span class="history-time">${formatTime(e.ts)}</span>
         <button class="history-delete" data-index="${i}" title="Supprimer">✕</button>
       </div>
-      <div class="history-input">${truncate(e.input, 80)}</div>
-      <div class="history-output">${truncate(e.output, 80)}</div>
+      <div class="history-input">${linguaEscape(truncate(e.input, 80))}</div>
+      <div class="history-output">${linguaEscape(truncate(e.output, 80))}</div>
       <button class="history-copy" data-index="${i}">Copier le résultat</button>
     </div>
   `).join("");
@@ -360,10 +501,10 @@ function truncate(str, max) {
 
 // ── Langue détectée ───────────────────────────────────────────────────────────
 
-function showDetectedLang(code) {
+function showDetectedLang(code, usePair) {
   if (!detectedLang) return;
-  const name = LANG_NAMES[code.toLowerCase()] || code.toUpperCase();
-  detectedLang.textContent = `Détecté : ${name}`;
+  const target = usePair ? ` → ${linguaPairTarget(langPair, code)}` : "";
+  detectedLang.textContent = `Détecté : ${linguaLangNameFromCode(code)}${target}`;
   detectedLang.classList.remove("hidden");
 }
 
@@ -373,51 +514,148 @@ function hideDetectedLang() {
 
 // ── UI helpers ────────────────────────────────────────────────────────────────
 
+// Pendant un traitement, le bouton principal devient « Arrêter »
 function setLoading(loading) {
-  runBtn.disabled = loading;
-  if (loading) {
-    document.getElementById("runBtnIcon").textContent = "";
-    runBtnLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px"><span class="spinner"></span> Traitement…</span>`;
-  } else {
-    document.getElementById("runBtnIcon").textContent = "✦";
-    const labels = { translate: "Traduire", correct: "Corriger", rewrite: "Reformuler" };
-    runBtnLabel.textContent = labels[currentTab] || "Traduire";
-  }
+  runBtn.classList.toggle("stop", loading);
+  runBtnIcon.textContent  = loading ? "■" : "✦";
+  runBtnLabel.textContent = loading ? "Arrêter" : (RUN_LABELS[currentTab] || "Traduire");
 }
 
-function showLoadingResult() {
+function showLoadingResult(live) {
   resultWrap.classList.add("visible");
+  resultFooter.style.visibility = "hidden";
+  diffToggle.classList.add("hidden");
+  // En saisie continue, on garde l'ancien résultat grisé plutôt qu'un spinner qui clignote
+  if (live && resultBox.textContent && !resultBox.classList.contains("loading")) {
+    resultBox.classList.add("stale");
+    return;
+  }
   resultBox.className = "result-box loading";
   resultBox.innerHTML = `<span class="spinner"></span><span>Génération en cours…</span>`;
-  document.querySelector(".result-footer").style.visibility = "hidden";
 }
 
 function updateStreamResult(text) {
-  if (!resultWrap.classList.contains("visible")) resultWrap.classList.add("visible");
+  resultWrap.classList.add("visible");
   resultBox.className = "result-box streaming";
   resultBox.textContent = text;
-  document.querySelector(".result-footer").style.visibility = "hidden";
+  resultBox.scrollTop = resultBox.scrollHeight;
+  resultFooter.style.visibility = "hidden";
 }
 
-function showResult(text) {
+function showResult() {
   resultWrap.classList.add("visible");
   resultBox.className = "result-box";
-  resultBox.textContent = text;
-  document.querySelector(".result-footer").style.visibility = "visible";
+  renderResultBody();
+  resultFooter.style.visibility = "visible";
+  replaceBtn.classList.toggle("hidden", !selectionTabId);
+  speakBtn.classList.remove("hidden");
+  reuseBtn.classList.remove("hidden");
+  diffToggle.classList.toggle("hidden", !lastResult?.diffHtml);
+  resetSpeak();
+}
+
+function renderResultBody() {
+  if (lastResult?.diffHtml && showDiff) {
+    resultBox.innerHTML = lastResult.diffHtml;
+    diffToggle.textContent = "Voir le texte corrigé";
+  } else {
+    resultBox.textContent = lastResult?.text || "";
+    diffToggle.textContent = "Voir les modifications";
+  }
+}
+
+function showInfoResult(msg) {
+  resultWrap.classList.add("visible");
+  resultBox.className = "result-box info";
+  resultBox.textContent = msg;
+  resultFooter.style.visibility = "visible";
+  replaceBtn.classList.add("hidden");
+  speakBtn.classList.add("hidden");
+  reuseBtn.classList.add("hidden");
+  diffToggle.classList.add("hidden");
 }
 
 function hideResult() {
   resultWrap.classList.remove("visible");
+  resultBox.textContent = "";
+  lastResult = null;
+  resetSpeak();
 }
 
-function showError(msg) {
-  errorMsg.textContent = "⚠ " + msg;
+// `code` (erreur du background) détermine le bouton proposé : paramètres ou réessayer
+function showError(msg, code) {
+  errorText.textContent = "⚠ " + msg;
+  const action = code ? linguaErrorAction(code) : null;
+  errorAction.classList.toggle("hidden", !action);
+  errorAction.dataset.action = action || "";
+  errorAction.textContent = action === "settings" ? "Ouvrir les paramètres" : "Réessayer";
   errorMsg.classList.add("visible");
 }
 
 function hideError() {
   errorMsg.classList.remove("visible");
 }
+
+errorAction.addEventListener("click", () => {
+  if (errorAction.dataset.action === "settings") {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
+  hideError();
+  lastRunKey = null;
+  run();
+});
+
+// ── Actions sur le résultat ───────────────────────────────────────────────────
+
+diffToggle.addEventListener("click", () => {
+  showDiff = !showDiff;
+  renderResultBody();
+});
+
+copyBtn.addEventListener("click", async () => {
+  if (!lastResult) return;
+  await navigator.clipboard.writeText(lastResult.text);
+  copyLabel.textContent = "Copié !";
+  copyBtn.classList.add("done");
+  setTimeout(() => { copyLabel.textContent = "Copier"; copyBtn.classList.remove("done"); }, 1800);
+});
+
+replaceBtn.addEventListener("click", async () => {
+  if (!lastResult || !selectionTabId) return;
+  try {
+    const res = await chrome.tabs.sendMessage(selectionTabId, { type: "REPLACE_SELECTION", text: lastResult.text });
+    if (res?.ok) { window.close(); return; }
+  } catch {}
+  showError("Impossible de remplacer le texte : la sélection n'est plus disponible dans la page.");
+});
+
+speakBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); resetSpeak(); return; }
+  const utterance = new SpeechSynthesisUtterance(lastResult.text);
+  if (lastResult.langCode) utterance.lang = lastResult.langCode.replace(/-(\w+)$/, (_, r) => "-" + r.toUpperCase());
+  utterance.onend = utterance.onerror = resetSpeak;
+  speechSynthesis.speak(utterance);
+  speakLabel.textContent = "Stop";
+  speakBtn.classList.add("done");
+});
+
+function resetSpeak() {
+  if (speechSynthesis.speaking) speechSynthesis.cancel();
+  speakLabel.textContent = "Écouter";
+  speakBtn.classList.remove("done");
+}
+
+// Le résultat devient le texte d'entrée (ex : corriger puis traduire)
+reuseBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  setInputText(lastResult.text);
+  lastRunKey = null;
+  hideResult();
+  hideDetectedLang();
+  inputText.focus();
+});
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
 
@@ -432,16 +670,29 @@ chatInput.addEventListener("keydown", e => {
 });
 chatSendBtn.addEventListener("click", sendChat);
 
+const CHAT_SAVE_MAX    = 40; // messages conservés
+const CHAT_CONTEXT_MAX = 20; // messages envoyés au modèle
+
 document.getElementById("clearChatBtn").addEventListener("click", () => {
   chatHistory = [];
-  chrome.storage.sync.set({ chatHistory: [] });
+  chrome.storage.local.set({ chatHistory: [] });
   renderChatMessages();
 });
 
+// storage.sync limite chaque entrée à 8 Ko : le chat est stocké dans storage.local
+async function loadChatHistory() {
+  const { chatHistory: local } = await chrome.storage.local.get("chatHistory");
+  if (local) return local;
+  const { chatHistory: legacy } = await chrome.storage.sync.get("chatHistory");
+  if (legacy?.length) await chrome.storage.local.set({ chatHistory: legacy });
+  chrome.storage.sync.remove("chatHistory");
+  return legacy || [];
+}
+
 function saveChatHistory() {
-  // On ne garde que les messages finalisés (role user ou assistant avec contenu)
-  const toSave = chatHistory.filter(m => m.content).slice(-40);
-  chrome.storage.sync.set({ chatHistory: toSave });
+  // On ne garde que les messages finalisés, hors erreurs
+  const toSave = chatHistory.filter(m => m.content && !m.error).slice(-CHAT_SAVE_MAX);
+  chrome.storage.local.set({ chatHistory: toSave });
 }
 
 function renderChatMessages() {
@@ -455,7 +706,7 @@ function renderChatMessages() {
     const bubbleClass = isEmpty ? "chat-bubble chat-bubble-loading" : "chat-bubble";
     const inner = isEmpty
       ? `<span class="spinner"></span><span>Génération en cours…</span>`
-      : escapeHtml(msg.content);
+      : linguaEscape(msg.content);
     const copyBtn = (!isEmpty && msg.role === "assistant")
       ? `<button class="chat-copy-btn" data-index="${i}" title="Copier">📋</button>`
       : "";
@@ -475,10 +726,6 @@ function renderChatMessages() {
   container.scrollTop = container.scrollHeight;
 }
 
-function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 async function sendChat() {
   const text = chatInput.value.trim();
   if (!text || chatStreaming) return;
@@ -490,7 +737,7 @@ async function sendChat() {
   chatHistory.push({ role: "user", content: text });
   const messagesForAPI = [
     { role: "system", content: "Tu es un assistant IA intégré à l'extension Lingua. Réponds de manière concise et claire." },
-    ...chatHistory,
+    ...chatHistory.filter(m => !m.error).slice(-CHAT_CONTEXT_MAX).map(({ role, content }) => ({ role, content })),
   ];
   chatHistory.push({ role: "assistant", content: "" });
   renderChatMessages();
@@ -500,7 +747,7 @@ async function sendChat() {
 
   port.onMessage.addListener(({ chunk, done, error }) => {
     if (error) {
-      chatHistory[chatHistory.length - 1].content = "⚠ " + error;
+      Object.assign(chatHistory[chatHistory.length - 1], { content: "⚠ " + error, error: true });
       renderChatMessages();
       chatStreaming = false;
       chatSendBtn.disabled = false;
@@ -522,14 +769,3 @@ async function sendChat() {
 
   port.postMessage({ messages: messagesForAPI, noCache: true });
 }
-
-// ── Copy result ───────────────────────────────────────────────────────────────
-
-copyBtn.addEventListener("click", async () => {
-  const text = resultBox.textContent;
-  if (!text || resultBox.classList.contains("loading")) return;
-  await navigator.clipboard.writeText(text);
-  copyLabel.textContent = "Copié !";
-  copyBtn.classList.add("copied");
-  setTimeout(() => { copyLabel.textContent = "Copier"; copyBtn.classList.remove("copied"); }, 1800);
-});
