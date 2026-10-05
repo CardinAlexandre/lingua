@@ -3,6 +3,20 @@
 const FLOATING_DELAY_MS = 250; // délai avant l'apparition du bouton flottant
 const FLOATING_MIN_CHARS = 3;  // pas de bouton pour les sélections très courtes
 
+function detectInputLanguage(text) {
+  return new Promise(resolve => {
+    chrome.i18n.detectLanguage(text, result => {
+      const code = result?.languages?.[0]?.language;
+      const names = {
+        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
+        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
+        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
+      };
+      resolve(names[code] || null);
+    });
+  });
+}
+
 let savedRange = null;
 let savedActiveElement = null;
 let savedInputSelection = null;

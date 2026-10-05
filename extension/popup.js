@@ -361,6 +361,22 @@ async function saveHistory(tab, input, output, meta) {
   liveHistory = tab === "translate" ? { id, input } : null;
 }
 
+// ── Language detection ────────────────────────────────────────────────────────
+
+function detectInputLanguage(text) {
+  return new Promise(resolve => {
+    chrome.i18n.detectLanguage(text, result => {
+      const code = result?.languages?.[0]?.language;
+      const names = {
+        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
+        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
+        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
+      };
+      resolve(names[code] || null);
+    });
+  });
+}
+
 // ── Prompt builder ────────────────────────────────────────────────────────────
 
 function buildMessages(text) {
