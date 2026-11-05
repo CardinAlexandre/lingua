@@ -1,0 +1,139 @@
+/* app.css — Adaptation mobile du style du popup (extension/popup.css) */
+
+:root {
+  --nav-height: calc(60px + env(safe-area-inset-bottom));
+}
+
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+
+body {
+  width: auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  overscroll-behavior-y: none;
+}
+
+button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* 16 px minimum : en dessous, certains navigateurs mobiles zooment sur le champ actif */
+textarea, input, .chat-input, .onboarding-input { font-size: 16px; }
+
+/* ── Header ── */
+.header {
+  position: sticky; top: 0; z-index: 10;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+}
+.btn-icon { width: 40px; height: 40px; font-size: 18px; }
+.install-btn {
+  height: 40px; padding: 0 12px;
+  background: var(--accent-dim); border: 1px solid var(--accent); border-radius: 6px;
+  color: var(--accent); font-family: var(--font); font-size: 13px; font-weight: 600;
+}
+
+/* ── Contenu ── */
+#mainUi { flex: 1; display: flex; flex-direction: column; }
+.content {
+  flex: 1; border-top: none;
+  padding: 14px 16px calc(var(--nav-height) + 16px);
+}
+#inputArea { display: flex; flex-direction: column; gap: 12px; }
+.onboarding, .settings { flex: 1; }
+.onboarding-text, .onboarding-steps { font-size: 14px; }
+
+/* ── Navigation en bas de l'écran ── */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  height: var(--nav-height);
+  padding: 0 4px env(safe-area-inset-bottom);
+  gap: 0;
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.tab {
+  flex: 1 1 0; min-width: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 0; border: none; border-radius: 0;
+  font-size: 11px; white-space: nowrap;
+}
+.tab-icon { font-size: 18px; line-height: 1.2; filter: grayscale(1); opacity: 0.7; }
+.tab.active { background: transparent; color: var(--accent); }
+.tab.active .tab-icon { filter: none; opacity: 1; }
+
+/* ── Saisie ── */
+.swap-btn { width: 40px; height: 44px; margin-bottom: 1px; }
+.swap-btn:hover { transform: none; }
+/* Plus compact : « Détection auto » doit rester lisible sur un écran de 360 px */
+.lang-select {
+  min-width: 0; width: 100%; font-size: 14px;
+  padding: 12px 24px 12px 10px; background-position: right 8px center;
+}
+.lang-col { min-width: 0; }
+.detected-lang { font-size: 13px; }
+.tone-row { flex-wrap: wrap; }
+.tone-btn { flex: 1 1 40%; min-height: 44px; font-size: 14px; }
+textarea {
+  height: 30dvh; min-height: 150px;
+  padding: 12px 52px 28px 12px;
+}
+.textarea-actions { gap: 6px; }
+.mini-btn { width: 36px; height: 36px; font-size: 15px; }
+.char-count { font-size: 11px; right: 12px; }
+.cta-btn { min-height: 48px; font-size: 16px; }
+.cta-btn:hover { transform: none; box-shadow: none; }
+.cta-btn.stop:hover { border-color: var(--border); color: var(--text); }
+
+/* ── Résultat ── */
+.result-box { font-size: 15px; max-height: none; }
+.result-label { font-size: 11px; }
+.result-toggle { font-size: 13px; padding: 6px 0; }
+.result-action { flex: 1 1 auto; justify-content: center; min-height: 44px; font-size: 14px; }
+.error-msg { font-size: 14px; }
+.error-action { min-height: 40px; font-size: 13px; }
+
+/* ── Historique ── */
+.history-list { max-height: none; }
+.history-entry { padding: 12px; }
+.history-meta-text { font-size: 13px; }
+.history-time { font-size: 12px; }
+.history-delete { font-size: 13px; padding: 6px 8px; }
+.history-input, .history-output { font-size: 14px; }
+.history-output { max-height: 22px; }
+.history-copy { min-height: 40px; font-size: 13px; }
+.clear-history-btn { min-height: 44px; font-size: 14px; }
+
+/* ── Chat : la conversation occupe la hauteur, la saisie reste en bas ── */
+#panel-chat.active { flex: 1; min-height: 0; }
+.chat-messages { flex: 1; max-height: none; }
+.chat-bubble { font-size: 15px; }
+.chat-copy-btn { opacity: 0.7; font-size: 16px; padding: 4px 0 0; }
+.chat-clear-btn { min-height: 36px; font-size: 13px; }
+.chat-title { font-size: 12px; }
+.chat-input { max-height: 140px; }
+.chat-input-row { height: auto; }
+.chat-input-row textarea { height: auto; min-height: 48px; padding: 11px 12px; }
+.chat-send-btn { width: 48px; height: 48px; font-size: 20px; }
+
+/* ── Paramètres ── */
+.settings {
+  display: flex; flex-direction: column; gap: 22px;
+  padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+.settings-group { display: flex; flex-direction: column; gap: 10px; }
+.settings h2 { font-family: var(--font-serif); font-size: 18px; font-weight: 400; }
+.settings-hint { color: var(--text-muted); font-size: 14px; }
+.settings-hint strong { color: var(--text); font-weight: 600; }
+.settings a { color: var(--accent); }
+.key-row { display: flex; gap: 8px; align-items: center; }
+.key-row .btn-icon { flex-shrink: 0; width: 44px; height: 44px; }
+.switch-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.switch-row input { width: 20px; height: 20px; accent-color: var(--accent); }
+.settings-status { min-height: 20px; font-size: 14px; text-align: center; color: var(--text-muted); }
+.settings-status.error { color: var(--red); }
+.settings-status.success { color: var(--green); }
+.settings-cancel {
+  min-height: 44px; margin-top: -10px;
+  background: none; border: none; color: var(--text-muted);
+  font-family: var(--font); font-size: 15px;
+}
