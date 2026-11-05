@@ -3,7 +3,7 @@
 const MAX_INPUT     = 4000;
 const LIVE_DELAY_MS = 700; // délai après la dernière frappe avant la traduction automatique
 
-let currentTab  = "translate";
+let currentTab  = "correct";
 let currentTone = "neutre";
 let langPair    = ["Français", "Anglais"];
 let settings    = { ...LINGUA_SETTINGS_DEFAULTS };

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.groq.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <meta name="theme-color" content="#18181c" />
+  <meta name="description" content="Corrigez, traduisez et reformulez vos textes avec l'IA." />
+  <title>Lingua</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="../extension/popup.css" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <span class="logo-text">Lingua</span>
+    <span class="logo-tag">par Alexandre</span>
+  </div>
+  <div class="header-actions">
+    <button class="install-btn hidden" id="installBtn">Installer</button>
+    <button class="btn-icon hidden" id="statsBtn"></button>
+    <button class="btn-icon" id="settingsBtn" title="Paramètres" aria-label="Paramètres">⚙</button>
+  </div>
+</div>
+
+<!-- Premier lancement : saisie de la clé API -->
+<div class="onboarding hidden" id="onboarding">
+  <div class="onboarding-title">Bienvenue sur Lingua</div>
+  <p class="onboarding-text">Lingua fonctionne avec l'API Groq, qui propose un accès gratuit. Il ne manque que votre clé :</p>
+  <ol class="onboarding-steps">
+    <li>Créez une clé sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a></li>
+    <li>Collez-la ci-dessous</li>
+  </ol>
+  <input type="password" class="onboarding-input" id="onboardingKey" placeholder="gsk_••••••••••••••••••••" autocomplete="off" />
+  <button class="cta-btn" id="onboardingSave">Vérifier et enregistrer</button>
+  <div class="onboarding-status" id="onboardingStatus"></div>
+</div>
+
+<div id="mainUi">
+
+<div class="content">
+  <div class="error-msg" id="errorMsg">
+    <span id="errorText"></span>
+    <button class="error-action hidden" id="errorAction"></button>
+  </div>
+
+  <!-- Zone de saisie (cachée pour le chat et l'historique) -->
+  <div id="inputArea">
+
+    <div class="tab-panel" id="panel-translate">
+      <div class="lang-row">
+        <div class="lang-col">
+          <label class="lang-label" for="langFrom">De</label>
+          <select class="lang-select" id="langFrom"></select>
+        </div>
+        <button class="swap-btn" id="swapLangs" title="Inverser" aria-label="Inverser les langues">⇄</button>
+        <div class="lang-col">
+          <label class="lang-label" for="langTo">Vers</label>
+          <select class="lang-select" id="langTo"></select>
+        </div>
+      </div>
+      <div id="detectedLang" class="detected-lang hidden"></div>
+    </div>
+
+    <div class="tab-panel active" id="panel-correct"></div>
+
+    <div class="tab-panel" id="panel-rewrite">
+      <div class="tone-row">
+        <button class="tone-btn active" data-tone="neutre">Neutre</button>
+        <button class="tone-btn" data-tone="percutant">Percutant</button>
+        <button class="tone-btn" data-tone="decontracte">Décontracté</button>
+        <button class="tone-btn" data-tone="formel">Formel</button>
+      </div>
+    </div>
+
+    <div class="textarea-wrap">
+      <textarea id="inputText" placeholder="Saisissez ou collez votre texte…" maxlength="4000"></textarea>
+      <div class="textarea-actions">
+        <button class="mini-btn" id="pasteBtn" title="Coller" aria-label="Coller">📋</button>
+        <button class="mini-btn" id="clearBtn" title="Effacer" aria-label="Effacer">✕</button>
+        <button class="mini-btn hidden" id="getSelBtn"></button>
+      </div>
+      <span class="char-count" id="charCount">0 / 4000</span>
+    </div>
+
+    <button class="cta-btn" id="runBtn">
+      <span id="runBtnIcon">✦</span>
+      <span id="runBtnLabel">Corriger</span>
+    </button>
+
+    <div class="result-wrap" id="resultWrap">
+      <div class="divider"></div>
+      <div class="result-head">
+        <span class="result-label">Résultat</span>
+        <button class="result-toggle hidden" id="diffToggle"></button>
+      </div>
+      <div class="result-box" id="resultBox"></div>
+      <div class="result-footer" id="resultFooter">
+        <button class="result-action" id="copyBtn"><span>📋</span><span id="copyLabel">Copier</span></button>
+        <button class="result-action primary hidden" id="replaceBtn"></button>
+        <button class="result-action" id="speakBtn"><span>🔊</span><span id="speakLabel">Écouter</span></button>
+        <button class="result-action" id="reuseBtn" title="Utiliser le résultat comme texte d'entrée"><span>↻</span><span>Réutiliser</span></button>
+      </div>
+    </div>
+
+  </div><!-- /inputArea -->
+
+  <div class="tab-panel" id="panel-chat">
+    <div class="chat-header">
+      <span class="chat-title">Conversation</span>
+      <button class="chat-clear-btn" id="clearChatBtn">🗑 Vider</button>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input-row">
+      <textarea class="chat-input" id="chatInput" placeholder="Votre question…" rows="2"></textarea>
+      <button class="chat-send-btn" id="chatSendBtn" title="Envoyer" aria-label="Envoyer">↑</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-history">
+    <div class="history-list" id="historyList"></div>
+    <button class="clear-history-btn" id="clearHistoryBtn">Effacer l'historique</button>
+  </div>
+</div>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="correct"><span class="tab-icon">✏️</span>Corriger</button>
+  <button class="tab" data-tab="translate"><span class="tab-icon">🌐</span>Traduire</button>
+  <button class="tab" data-tab="chat"><span class="tab-icon">💬</span>Chat</button>
+  <button class="tab" data-tab="rewrite"><span class="tab-icon">✦</span>Reformuler</button>
+  <button class="tab" data-tab="history"><span class="tab-icon">🕐</span>Historique</button>
+</nav>
+
+</div><!-- /mainUi -->
+
+<!-- Paramètres -->
+<section class="settings hidden" id="settings">
+  <div class="settings-group">
+    <h2>Clé API Groq</h2>
+    <div class="key-row">
+      <input type="password" class="onboarding-input" id="settingsKey" placeholder="gsk_••••••••••••••••••••" autocomplete="off" />
+      <button class="btn-icon" id="settingsKeyToggle" aria-label="Afficher la clé">👁</button>
+    </div>
+    <p class="settings-hint">Stockée sur ce téléphone, envoyée uniquement à Groq. <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Créer une clé</a></p>
+  </div>
+
+  <div class="settings-group">
+    <h2>Traduction automatique</h2>
+    <p class="settings-hint">Un texte en langue A est traduit en langue B, tout autre texte en langue A.</p>
+    <div class="lang-row">
+      <div class="lang-col">
+        <label class="lang-label" for="settingsLangA">Langue A</label>
+        <select class="lang-select" id="settingsLangA"></select>
+      </div>
+      <div class="lang-col">
+        <label class="lang-label" for="settingsLangB">Langue B</label>
+        <select class="lang-select" id="settingsLangB"></select>
+      </div>
+    </div>
+    <label class="switch-row">
+      <input type="checkbox" id="settingsLive" />
+      <span>Traduire pendant la saisie</span>
+    </label>
+  </div>
+
+  <div class="settings-group" id="installHelp">
+    <h2>Installer l'application</h2>
+    <p class="settings-hint">Dans Samsung Internet : touchez le menu <strong>≡</strong>, puis <strong>Ajouter la page à</strong> et <strong>Écran d'accueil</strong>. Une icône d'installation peut aussi apparaître dans la barre d'adresse.</p>
+  </div>
+
+  <div class="settings-status" id="settingsStatus"></div>
+  <button class="cta-btn" id="settingsSave">Vérifier et enregistrer</button>
+  <button class="settings-cancel" id="settingsClose">Annuler</button>
+</section>
+
+<script src="../extension/shared.js"></script>
+<script src="../extension/groq.js"></script>
+<script src="chrome-shim.js"></script>
+<script src="../extension/popup.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

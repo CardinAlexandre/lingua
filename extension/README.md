@@ -34,18 +34,18 @@ La clé est stockée dans votre navigateur et n'est envoyée qu'à l'API Groq.
 
 ### Modèles
 
-Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `background.js` (par défaut `openai/gpt-oss-120b`, puis `openai/gpt-oss-20b`). Si aucun n'est disponible, Lingua utilise un autre modèle de chat proposé par Groq.
+Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `groq.js` (par défaut `openai/gpt-oss-120b`, puis `openai/gpt-oss-20b`). Si aucun n'est disponible, Lingua utilise un autre modèle de chat proposé par Groq.
 
 ## Utilisation
 
 ### Depuis le popup
 
 1. Cliquez sur l'icône Lingua dans la barre d'outils
-2. Choisissez l'onglet **Traduire**, **Corriger** ou **Reformuler**
+2. Le popup s'ouvre sur l'onglet **Corriger** ; choisissez **Traduire** ou **Reformuler** si besoin
 3. Saisissez ou collez votre texte (ou cliquez sur ↖ pour récupérer la sélection active)
 4. Cliquez sur le bouton ou appuyez sur `Ctrl+Entrée`
 
-Si du texte est sélectionné dans la page, il est repris et traité dès l'ouverture du popup. Dans l'onglet **Traduire**, la traduction se met à jour automatiquement pendant la saisie (désactivable dans les paramètres).
+Si du texte est sélectionné dans la page, il est repris et corrigé dès l'ouverture du popup. Dans l'onglet **Traduire**, la traduction se met à jour automatiquement pendant la saisie (désactivable dans les paramètres).
 
 Sous le résultat : **Copier**, **Remplacer** (remplace la sélection d'origine dans la page), **Écouter** et **Réutiliser** (le résultat devient le texte d'entrée, par exemple pour corriger puis traduire). Pendant la génération, le bouton principal permet d'**arrêter**.
 

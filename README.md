@@ -1,6 +1,6 @@
-# Lingua — Extension Chrome
+# Lingua
 
-Extension Chrome de traduction, correction et reformulation de texte propulsée par l'IA, directement dans votre navigateur.
+Correction, traduction et reformulation de texte propulsées par l'IA, disponibles en extension Chrome et en application mobile installable.
 
 ## Fonctionnalités
 
@@ -13,7 +13,7 @@ Extension Chrome de traduction, correction et reformulation de texte propulsée 
 - **Historique** — Les 30 dernières opérations sont conservées et accessibles depuis le popup
 - **Choix automatique du modèle** — Lingua utilise le meilleur modèle Groq disponible et bascule sur un autre en cas de quota épuisé ou de modèle retiré
 
-## Installation
+## Installation de l'extension
 
 1. Téléchargez ou clonez ce dépôt
 2. Ouvrez Chrome et allez sur `chrome://extensions/`
@@ -34,18 +34,18 @@ La clé est stockée dans votre navigateur et n'est envoyée qu'à l'API Groq.
 
 ### Modèles
 
-Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `background.js` (par défaut `openai/gpt-oss-120b`, puis `openai/gpt-oss-20b`). Si aucun n'est disponible, Lingua utilise un autre modèle de chat proposé par Groq.
+Les modèles sont essayés dans l'ordre défini par `MODEL_PRIORITY` dans `extension/groq.js` (par défaut `openai/gpt-oss-120b`, puis `openai/gpt-oss-20b`). Si aucun n'est disponible, Lingua utilise un autre modèle de chat proposé par Groq.
 
 ## Utilisation
 
 ### Depuis le popup
 
 1. Cliquez sur l'icône Lingua dans la barre d'outils
-2. Choisissez l'onglet **Traduire**, **Corriger** ou **Reformuler**
+2. Le popup s'ouvre sur l'onglet **Corriger** ; choisissez **Traduire** ou **Reformuler** si besoin
 3. Saisissez ou collez votre texte (ou cliquez sur ↖ pour récupérer la sélection active)
 4. Cliquez sur le bouton ou appuyez sur `Ctrl+Entrée`
 
-Si du texte est sélectionné dans la page, il est repris et traité dès l'ouverture du popup. Dans l'onglet **Traduire**, la traduction se met à jour automatiquement pendant la saisie (désactivable dans les paramètres).
+Si du texte est sélectionné dans la page, il est repris et corrigé dès l'ouverture du popup. Dans l'onglet **Traduire**, la traduction se met à jour automatiquement pendant la saisie (désactivable dans les paramètres).
 
 Sous le résultat : **Copier**, **Remplacer** (remplace la sélection d'origine dans la page), **Écouter** et **Réutiliser** (le résultat devient le texte d'entrée, par exemple pour corriger puis traduire). Pendant la génération, le bouton principal permet d'**arrêter**.
 
@@ -71,3 +71,28 @@ Sur la page, la traduction utilise par défaut votre paire de langues (paramètr
 ### Historique
 
 L'onglet **🕐 Historique** dans le popup conserve les 30 dernières opérations. Cliquez sur une entrée pour la développer, copiez le résultat ou supprimez-la individuellement.
+
+## Application mobile
+
+Le dossier `web/` contient une application web installable (PWA) : mêmes fonctions que le popup (correction, traduction, reformulation, chat, historique), adaptées au téléphone. Elle réutilise `popup.js`, `shared.js`, `groq.js` et `popup.css` de l'extension ; `web/chrome-shim.js` y remplace les API `chrome.*`.
+
+### Hébergement
+
+C'est un site statique, sans serveur ni étape de compilation : il suffit de publier **la racine du dépôt** en HTTPS (`web/` charge des fichiers de `extension/`). L'application se trouve alors sur `/web/`, et la racine y redirige.
+
+`sh deploy/deploy.sh <hôte-ssh>` publie l'application sur le serveur par SSH : un conteneur nginx sur le réseau Docker `proxy`, à exposer en HTTPS via le reverse proxy.
+
+Pour l'essayer en local :
+
+```sh
+python -m http.server 8000
+# puis ouvrir http://localhost:8000/web/
+```
+
+### Installation sur le téléphone
+
+1. Ouvrez l'adresse du site dans Samsung Internet
+2. Touchez le menu **≡**, puis **Ajouter la page à** et **Écran d'accueil** (ou l'icône d'installation de la barre d'adresse)
+3. Lancez Lingua depuis l'écran d'accueil et collez votre clé Groq
+
+La clé reste sur le téléphone et n'est envoyée qu'à l'API Groq. L'application s'ouvre sans réseau, mais les traitements ont besoin d'une connexion.
