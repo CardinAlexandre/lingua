@@ -43,8 +43,7 @@ const RUN_LABELS = { translate: "Traduire", correct: "Corriger", rewrite: "Refor
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
-  const { translateFrom, translateTo, groqApiKey } =
-    await chrome.storage.sync.get(["translateFrom", "translateTo", "groqApiKey"]);
+  const { translateFrom, translateTo } = await chrome.storage.sync.get(["translateFrom", "translateTo"]);
 
   settings = await linguaGetSettings();
   langPair = await linguaGetPair();
@@ -61,7 +60,7 @@ async function init() {
 
   chatHistory = await loadChatHistory();
 
-  if (!groqApiKey) {
+  if (!(await linguaGetApiKey())) {
     showOnboarding();
     return;
   }
@@ -97,7 +96,7 @@ async function saveOnboardingKey() {
 
   if (!result?.ok) { setOnboardingStatus(result?.error || "Clé invalide.", "error"); return; }
 
-  await chrome.storage.sync.set({ groqApiKey: key });
+  await linguaSetApiKey(key);
   setOnboardingStatus("✓ Clé enregistrée.", "success");
   setTimeout(async () => {
     onboarding.classList.add("hidden");

@@ -1,10 +1,11 @@
 // background.js — Service Worker
 
-importScripts("groq.js");
+importScripts("api-key.js", "groq.js");
 
 // ── Menu contextuel ────────────────────────────────────────────────────────────
 
 chrome.runtime.onInstalled.addListener(() => {
+  linguaGetApiKey(); // déplace une clé enregistrée par une ancienne version
   chrome.contextMenus.create({ id: "lingua-translate", title: "🌐 Traduire avec Lingua",   contexts: ["selection"] });
   chrome.contextMenus.create({ id: "lingua-correct",   title: "✏️ Corriger avec Lingua",   contexts: ["selection"] });
   chrome.contextMenus.create({ id: "lingua-rewrite",   title: "✦ Reformuler avec Lingua",  contexts: ["selection"] });
