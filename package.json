@@ -1,0 +1,14 @@
+{
+  "name": "lingua",
+  "version": "1.3.0",
+  "private": true,
+  "description": "Extension Chrome et application mobile pour corriger, traduire et reformuler du texte",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
