@@ -249,7 +249,6 @@ document.getElementById("getSelBtn").addEventListener("click", async () => {
 // ── Settings / Stats ─────────────────────────────────────────────────────────
 
 document.getElementById("settingsBtn").addEventListener("click", () => chrome.runtime.openOptionsPage());
-document.getElementById("statsBtn").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("stats.html") }));
 
 // ── Run ───────────────────────────────────────────────────────────────────────
 
@@ -358,22 +357,6 @@ async function saveHistory(tab, input, output, meta) {
     input.slice(0, 15) === liveHistory.input.slice(0, 15);
   const id = await linguaAddHistory({ type: tab, input, output, meta, replaceId: continues ? liveHistory.id : null });
   liveHistory = tab === "translate" ? { id, input } : null;
-}
-
-// ── Language detection ────────────────────────────────────────────────────────
-
-function detectInputLanguage(text) {
-  return new Promise(resolve => {
-    chrome.i18n.detectLanguage(text, result => {
-      const code = result?.languages?.[0]?.language;
-      const names = {
-        en:"English", fr:"French", es:"Spanish", de:"German", it:"Italian",
-        pt:"Portuguese", nl:"Dutch", ru:"Russian", zh:"Chinese", ja:"Japanese",
-        ar:"Arabic", ko:"Korean", pl:"Polish", sv:"Swedish", tr:"Turkish",
-      };
-      resolve(names[code] || null);
-    });
-  });
 }
 
 // ── Prompt builder ────────────────────────────────────────────────────────────
