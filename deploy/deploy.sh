@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 
 tar -cf - \
   index.html web \
-  extension/popup.css extension/popup.js extension/shared.js extension/groq.js \
+  extension/popup.css extension/popup.js extension/shared.js extension/api-key.js extension/groq.js \
   -C deploy docker-compose.yml nginx.conf \
 | ssh "$HOST" '
     set -eu

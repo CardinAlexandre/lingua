@@ -92,7 +92,7 @@ async function testApiKey(key) {
 // ── Groq streaming ─────────────────────────────────────────────────────────────
 
 async function streamGroq(messages, onChunk, signal) {
-  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
+  const groqApiKey = await linguaGetApiKey();
   if (!groqApiKey) throw new LinguaError("Aucune clé API configurée.", "no_key");
 
   const candidates = await getCandidateModels(groqApiKey);

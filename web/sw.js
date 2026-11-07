@@ -2,7 +2,7 @@
 // Réseau d'abord pour toujours servir la dernière version, cache en secours.
 // Les appels à Groq ne passent pas par ici : ils ne sont jamais mis en cache.
 
-const CACHE = "lingua-v1";
+const CACHE = "lingua-v2";
 
 const APP_FILES = [
   "./",
@@ -16,6 +16,7 @@ const APP_FILES = [
   "../extension/popup.css",
   "../extension/popup.js",
   "../extension/shared.js",
+  "../extension/api-key.js",
   "../extension/groq.js",
 ];
 

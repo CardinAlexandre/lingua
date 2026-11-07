@@ -16,11 +16,11 @@ let reloadOnClose = false;
 let hiddenByKeyless = false; // onboarding affiché derrière les paramètres
 
 async function openSettings() {
-  const { groqApiKey } = await chrome.storage.sync.get("groqApiKey");
+  const apiKey = await linguaGetApiKey();
   const { liveTranslate } = await linguaGetSettings();
   const [langA, langB] = await linguaGetPair();
 
-  settingsKey.value = groqApiKey || "";
+  settingsKey.value = apiKey || "";
   settingsLangA.innerHTML = linguaLangOptionsHtml(langA);
   settingsLangB.innerHTML = linguaLangOptionsHtml(langB);
   settingsLive.checked = liveTranslate;
@@ -74,11 +74,11 @@ settingsSave.addEventListener("click", async () => {
   if (!result.ok) { setSettingsStatus(result.error, "error"); return; }
 
   await chrome.storage.sync.set({
-    groqApiKey: key,
     contextMenuLangA: settingsLangA.value,
     contextMenuLangB: settingsLangB.value,
     liveTranslate: settingsLive.checked,
   });
+  await linguaSetApiKey(key);
   reloadOnClose = true;
   history.back();
 });
