@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the extension version
+        run: |
+          version="v$(jq -r .version extension/manifest.json)"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json ($version)"
+            exit 1
+          fi
+
+      - name: Package the extension
+        run: |
+          mkdir dist
+          cp -r extension dist/lingua
+          cp LICENSE dist/lingua/
+          cd dist
+          zip -r "lingua-extension-$GITHUB_REF_NAME.zip" lingua
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          ## Install
+
+          1. Download `lingua-extension-….zip` below and unzip it into a folder you will keep.
+          2. Open `chrome://extensions/` and turn on **Developer mode**.
+          3. Click **Load unpacked** and select the `lingua` folder.
+          4. Open Lingua and paste a [Groq key](https://console.groq.com/keys).
+          NOTES
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Lingua $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
