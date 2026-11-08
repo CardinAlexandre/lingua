@@ -18,11 +18,11 @@ const savedHint      = document.getElementById("savedHint");
 langAInput.innerHTML = linguaLangOptionsHtml("Français");
 langBInput.innerHTML = linguaLangOptionsHtml("Anglais");
 
-chrome.storage.sync.get(["contextMenuLangA", "contextMenuLangB", "groqApiKey"], (data) => {
+chrome.storage.sync.get(["contextMenuLangA", "contextMenuLangB"], (data) => {
   langAInput.value  = linguaNormalizeLang(data.contextMenuLangA) || "Français";
   langBInput.value  = linguaNormalizeLang(data.contextMenuLangB) || "Anglais";
-  if (data.groqApiKey) apiKeyInput.value = data.groqApiKey;
 });
+linguaGetApiKey().then((key) => { if (key) apiKeyInput.value = key; });
 
 // ── Comportement (enregistré immédiatement) ───────────────────────────────────
 
@@ -96,14 +96,15 @@ saveBtn.addEventListener("click", async () => {
   await chrome.storage.sync.set({
     contextMenuLangA: langAInput.value,
     contextMenuLangB: langBInput.value,
-    groqApiKey: key,
   });
+  await linguaSetApiKey(key);
   showStatus("✓ Configuration enregistrée.", "success");
 });
 
 resetBtn.addEventListener("click", async () => {
   if (!confirm("Réinitialiser la configuration ? Cette action est irréversible.")) return;
   await chrome.storage.sync.clear();
+  await linguaClearApiKey();
   langAInput.value  = "Français";
   langBInput.value  = "Anglais";
   apiKeyInput.value = "";
