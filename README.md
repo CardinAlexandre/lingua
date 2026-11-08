@@ -54,10 +54,12 @@ flowchart LR
 
 ## Install the extension
 
-1. Clone this repository.
+1. Download `lingua-extension-….zip` from the [latest release](https://github.com/CardinAlexandre/lingua/releases/latest) and unzip it into a folder you will keep.
 2. Open `chrome://extensions/` and turn on **Developer mode**.
-3. Click **Load unpacked** and select the `extension/` folder.
+3. Click **Load unpacked** and select the `lingua` folder.
 4. Open Lingua and paste a [Groq key](https://console.groq.com/keys). A free tier is available.
+
+To update, replace the contents of the `lingua` folder with those of the new ZIP, then click ↻ in `chrome://extensions/`. Your key and settings are kept.
 
 There are three ways to use it: the button that appears next to selected text, the right-click menu, or the popup (`Ctrl+Enter` to run).
 
@@ -80,6 +82,17 @@ npm run test:e2e                 # the extension loaded in a real Chromium
 ```
 
 The end-to-end tests only mock Groq's answers, so no key is needed.
+
+## Publishing a release
+
+Update `version` in `extension/manifest.json`, merge into `main`, then push the matching tag:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+GitHub runs the tests, then publishes the release with the extension as a ZIP.
 
 ## Structure
 
